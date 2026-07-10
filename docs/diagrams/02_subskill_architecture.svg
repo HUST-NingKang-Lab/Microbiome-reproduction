@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" role="img">
+<desc>Module architecture preserving the original main-skill plus subskill design.</desc>
+<defs>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.10"/>
+  </filter>
+  <filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F172A" flood-opacity="0.07"/>
+  </filter>
+  <marker id="arrowDark" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#1F2937"/>
+  </marker>
+  <marker id="arrowTeal" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#2A9D8F"/>
+  </marker>
+  <marker id="arrowAmber" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#E9A441"/>
+  </marker>
+  <marker id="arrowRose" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#C65A73"/>
+  </marker>
+  <style>
+    text { font-family: "Inter", "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+    .title { font-size: 38px; font-weight: 760; fill: #1F2937; letter-spacing: -0.5px; }
+    .kicker { font-size: 16px; font-weight: 700; fill: #2A9D8F; letter-spacing: 2.4px; text-transform: uppercase; }
+    .subtitle { font-size: 18px; fill: #64748B; }
+    .h { font-size: 22px; font-weight: 720; fill: #1F2937; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #1F2937; }
+    .body { font-size: 15px; fill: #64748B; }
+    .small { font-size: 13px; fill: #64748B; }
+    .tiny { font-size: 11px; fill: #64748B; letter-spacing: 0.3px; }
+    .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #1F2937; }
+  </style>
+</defs>
+<rect width="100%" height="100%" fill="#FCFCF8"/>
+<text x="80" y="70" class="kicker" text-anchor="start">MICROBIOME REPRODUCTION</text>
+<text x="80" y="118" class="title" text-anchor="start">Subskill architecture</text>
+<text x="82" y="154" class="subtitle" text-anchor="start">One main skill remains the controller; specialized subskills execute bounded, testable work.</text>
+<rect x="580" y="230" width="440" height="170" rx="32" fill="#FFFFFF" stroke="#CAD5E3" stroke-width="1.3" opacity="1" filter="url(#softShadow)"/>
+<rect x="580" y="230" width="440" height="10" rx="5" fill="#1F4E79"/>
+<text x="800" y="292" class="h" text-anchor="middle">Main SKILL.md</text>
+<text x="800" y="330" class="body" text-anchor="middle">stateful orchestration · session recovery</text>
+<text x="800" y="356" class="body" text-anchor="middle">Level-3 decision protocol</text>
+<rect x="675" y="366" width="250" height="28" rx="14" fill="#EAF2FA" stroke="#B8CEE5" stroke-width="1" opacity="1"/>
+<text x="800" y="385" class="small" text-anchor="middle" style="fill:#1F4E79;font-weight:700">routes by task and evidence</text>
+
+<line x1="800" y1="400" x2="800" y2="455" stroke="#1F2937" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowDark)"/>
+<rect x="190" y="455" width="1220" height="76" rx="24" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1.15" opacity="1" filter="url(#softShadow)"/>
+<text x="800" y="489" class="h2" text-anchor="middle">Subskill dispatch layer</text>
+<text x="800" y="514" class="body" text-anchor="middle">The main skill sends bounded tasks to module groups instead of flattening the workflow into one generic prompt.</text>
+
+<line x1="400" y1="531" x2="400" y2="600" stroke="#2A9D8F" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowTeal)"/>
+<line x1="800" y1="531" x2="800" y2="600" stroke="#6D5BD0" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowDark)"/>
+<line x1="1300" y1="531" x2="1300" y2="600" stroke="#C65A73" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowRose)"/>
+
+<rect x="90" y="600" width="420" height="250" rx="28" fill="#EAF6F3" stroke="#B7DFD8" stroke-width="1.2" opacity="1" filter="url(#softShadow)"/>
+<text x="300" y="650" class="h2" text-anchor="middle">Interpret &amp; data</text>
+<rect x="130" y="680" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="158" cy="704" r="7" fill="#1F4E79"/>
+<text x="178" y="699" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">workflow-extractor</text>
+<text x="178" y="717" class="small" text-anchor="start">methods → workflow skeleton</text>
+<rect x="130" y="740" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="158" cy="764" r="7" fill="#2A9D8F"/>
+<text x="178" y="759" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">data-validator</text>
+<text x="178" y="777" class="small" text-anchor="start">availability and metadata fit</text>
+<rect x="130" y="800" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="158" cy="824" r="7" fill="#2A9D8F"/>
+<text x="178" y="819" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">data-downloader</text>
+<text x="178" y="837" class="small" text-anchor="start">authorized accession retrieval</text>
+
+<rect x="590" y="600" width="420" height="250" rx="28" fill="#F1EEFF" stroke="#C8C0F2" stroke-width="1.2" opacity="1" filter="url(#softShadow)"/>
+<text x="800" y="650" class="h2" text-anchor="middle">Build &amp; run</text>
+<rect x="630" y="680" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="658" cy="704" r="7" fill="#6D5BD0"/>
+<text x="678" y="699" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">env-manager</text>
+<text x="678" y="717" class="small" text-anchor="start">tools, versions, databases</text>
+<rect x="630" y="740" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="658" cy="764" r="7" fill="#6D5BD0"/>
+<text x="678" y="759" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">template-generator</text>
+<text x="678" y="777" class="small" text-anchor="start">scripts and dry-run plan</text>
+<rect x="630" y="800" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="658" cy="824" r="7" fill="#E9A441"/>
+<text x="678" y="819" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">execution-engine</text>
+<text x="678" y="837" class="small" text-anchor="start">checkpointed run and recovery</text>
+
+<rect x="1090" y="600" width="420" height="250" rx="28" fill="#FCEEF3" stroke="#E8B7C3" stroke-width="1.2" opacity="1" filter="url(#softShadow)"/>
+<text x="1300" y="650" class="h2" text-anchor="middle">Review &amp; scale</text>
+<rect x="1130" y="680" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="1158" cy="704" r="7" fill="#5A8F57"/>
+<text x="1178" y="699" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">report-analyzer</text>
+<text x="1178" y="717" class="small" text-anchor="start">outputs ↔ biological claims</text>
+<rect x="1130" y="740" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="1158" cy="764" r="7" fill="#C65A73"/>
+<text x="1178" y="759" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">paper-audit</text>
+<text x="1178" y="777" class="small" text-anchor="start">independent methods critique</text>
+<rect x="1130" y="800" width="340" height="48" rx="16" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<circle cx="1158" cy="824" r="7" fill="#C65A73"/>
+<text x="1178" y="819" class="small" text-anchor="start" style="fill:#1F2937;font-weight:700">batch-surveyor</text>
+<text x="1178" y="837" class="small" text-anchor="start">high-throughput survey mode</text>
+
+<rect x="170" y="890" width="1260" height="82" rx="24" fill="#FFFFFF" stroke="#D8DEE8" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<text x="230" y="940" class="h2" text-anchor="start">Support layer</text>
+<rect x="500" y="916" width="180" height="34" rx="17.0" fill="#F1F5F9" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<text x="590.0" y="938.0" class="small" text-anchor="middle" style="fill:#1F2937;font-weight:700">specs/*.md</text>
+<rect x="710" y="916" width="180" height="34" rx="17.0" fill="#F1F5F9" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<text x="800.0" y="938.0" class="small" text-anchor="middle" style="fill:#1F2937;font-weight:700">pool.yaml</text>
+<rect x="920" y="916" width="205" height="34" rx="17.0" fill="#F1F5F9" stroke="#D8DEE8" stroke-width="1" opacity="1"/>
+<text x="1022.5" y="938.0" class="small" text-anchor="middle" style="fill:#1F2937;font-weight:700">databases.yaml</text>
+<text x="800" y="1008" class="small" text-anchor="middle">The GitHub version preserves the original main-skill plus subskill execution force.</text>
+</svg>

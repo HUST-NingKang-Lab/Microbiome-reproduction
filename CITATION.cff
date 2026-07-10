@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+title: "microbiome-reproduction"
+message: "If you use this workflow, please cite the repository."
+type: software
+authors:
+  - name: "Liukun"
+    affiliation: "HUST-NingKang-Lab"
+date-released: "2026-07-10"
+repository-code: "https://github.com/HUST-NingKang-Lab/Microbiome-reproduction"
+abstract: "A platform-neutral agent workflow for auditing and reproducing microbiome research papers."

@@ -1,0 +1,624 @@
+# Tool Pool — 固定版本快照
+# 每个 canonical step 的默认工具和版本
+# 论文指定了版本 → 使用论文版本
+# 论文未指定 → 使用此处的默认版本
+
+# === 工具池（含 command_hints，供 template-generator AI 参考）===
+# 每个工具的 command_hints 是给 AI 的"提示卡"——缩小命令生成范围，不是完整模板
+# 输出目录规则：每个工具的产出放在 06_output/{tool_tag}/ 下
+# 输出命名规则：文件名必须包含 tool_tag
+
+tools:
+  quality_control:
+    primary:
+      name: fastp
+      version: "0.23.4"
+      environment: env_fastp_0_23
+      tool_tag: fastp
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz)"
+        paired_handling: "separate"
+        key_flags: ["--thread", "--html", "--json"]
+        db_flag: null
+        output_per_sample: "fastp/{sample}_fastp_R1.fastq.gz"
+        merge_step: null
+        notes: "PE reads passed as -i R1.fastq.gz -I R2.fastq.gz; 同时生成 HTML report 和 JSON summary"
+    alternatives:
+      - name: Trimmomatic
+        version: "0.39"
+        environment: env_trimmomatic_0_39
+        tool_tag: trim
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz)"
+          paired_handling: "separate"
+          key_flags: ["ILLUMINACLIP", "SLIDINGWINDOW", "MINLEN"]
+          db_flag: null
+          output_per_sample: "trim/{sample}_trim_R1.fastq.gz"
+          merge_step: null
+          notes: "java -jar trimmomatic; PE reads 通过两个文件参数传入"
+
+  host_decontamination:
+    primary:
+      name: Bowtie2
+      version: "2.5.4"
+      environment: env_bowtie2_2_5
+      tool_tag: bowtie2
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz)"
+        paired_handling: "separate"
+        key_flags: ["-x", "-1", "-2", "--un-conc", "--threads"]
+        db_flag: "-x {db_path}"
+        output_per_sample: "bowtie2/{sample}_bowtie2_clean_R1.fastq.gz"
+        merge_step: null
+        notes: "PE reads 通过 -1 R1 -2 R2 传入; 宿主参考索引需先构建(bowtie2-build); samtools 转换 sam→bam→fastq"
+    alternatives:
+      - name: BWA
+        version: "0.7.18"
+        environment: env_bwa_0_7
+        tool_tag: bwa
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz)"
+          paired_handling: "interleaved"
+          key_flags: ["mem", "-t"]
+          db_flag: "{db_path}"
+          output_per_sample: "bwa/{sample}_bwa_clean_R1.fastq.gz"
+          merge_step: null
+          notes: "bwa mem 输出 SAM; 需 samtools view -f 12 提取 unmapped reads 再转 FASTQ"
+
+  taxonomic_profiling_16S:
+    primary:
+      name: QIIME2
+      version: "2024.2"
+      environment: env_qiime2_2024_2
+      tool_tag: dada2
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz) or demuxed .qza"
+        paired_handling: "separate"
+        key_flags: ["--p-trunc-len-f", "--p-trunc-len-r", "--p-max-ee"]
+        db_flag: "--i-classifier {db_path}"
+        output_per_sample: "dada2/{sample}_dada2_table.qza"
+        merge_step: null
+        notes: "QIIME2 命令格式为 qiime <plugin> <action> --parameter value; DADA2 去噪后产出 feature table + rep seqs; taxonomy 用 feature-classifier"
+    alternatives:
+      - name: mothur
+        version: "1.48.0"
+        environment: env_mothur_1_48
+        tool_tag: mothur
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz)"
+          paired_handling: "separate"
+          key_flags: []
+          db_flag: null
+          output_per_sample: "mothur/{sample}_mothur.fasta"
+          merge_step: null
+          notes: "mothur 使用 batch 模式，通过 .batch 文件串联命令; trim.seqs → unique.seqs → align.seqs → classify.seqs"
+
+  taxonomic_profiling_SMG:
+    primary:
+      name: MetaPhlAn
+      version: "4.0.6"
+      environment: env_metaphlan_4_0
+      tool_tag: metaphlan
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz)"
+        paired_handling: "comma"
+        key_flags: ["--input_type", "--bowtie2db", "--nproc"]
+        db_flag: "--bowtie2db {db_path}"
+        output_per_sample: "metaphlan/{sample}_metaphlan_profile.tsv"
+        merge_step: "merge_metaphlan_tables.py all samples → species_abundance_metaphlan.tsv"
+        notes: "PE reads 通过逗号分隔 'R1,R2' 传入; 单样本 profile 产出后用 merge_metaphlan_tables.py 合并为丰度表"
+    alternatives:
+      - name: mOTUs
+        version: "3.0.3"
+        environment: env_motus_3_0
+        tool_tag: motus
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz)"
+          paired_handling: "comma"
+          key_flags: ["-t", "-o"]
+          db_flag: null
+          output_per_sample: "motus/{sample}_motus_profile.tsv"
+          merge_step: "motus merge all profiles → species_abundance_motus.tsv"
+          notes: "motus profile -s sample R1,R2; PE 同样逗号分隔; 结果用 motus merge 合并"
+      - name: Kraken2
+        version: "2.1.3"
+        environment: env_kraken2_2_1
+        tool_tag: kraken2
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz)"
+          paired_handling: "separate"
+          key_flags: ["--db", "--paired", "--report", "--threads"]
+          db_flag: "--db {db_path}"
+          output_per_sample: "kraken2/{sample}_kraken2_report.txt"
+          merge_step: "bracken + merge → species_abundance_kraken2.tsv"
+          notes: "--paired R1 R2 分别传入; 下游 bracken 进行丰度估计; 多个样本合并为丰度表"
+
+  functional_profiling:
+    primary:
+      name: HUMAnN
+      version: "3.9"
+      environment: env_humann_3_9
+      tool_tag: humann
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz, clean)"
+        paired_handling: "comma"
+        key_flags: ["--input", "--output", "--threads"]
+        db_flag: null
+        output_per_sample: "humann/{sample}_humann_pathabundance.tsv"
+        merge_step: "humann_join_tables → pathway_abundance_humann.tsv; humann_join_tables → genefamilies → humann_regroup_table → ec_abundance"
+        notes: "--input 接受逗号分隔的 R1,R2 对; 内部调用 MetaPhlAn+DIAMOND; 产出 pathabundance, genefamilies, ecabundance"
+
+  functional_prediction_16S:
+    primary:
+      name: PICRUSt2
+      version: "2.5.2"
+      environment: env_picrust2_2_5
+      tool_tag: picrust2
+      command_hints:
+        input_type: "ASV/OTU table (.tsv) + representative sequences (.fasta)"
+        paired_handling: null
+        key_flags: ["-i", "-o", "-p"]
+        db_flag: null
+        output_per_sample: "picrust2/{sample}_picrust2_predicted.tsv"
+        merge_step: "pathway_pipeline.py → pathway_abundance_picrust2.tsv"
+        notes: "输入为 16S ASV table + 代表序列; picrust2_pipeline.py 串联所有步骤; 最终产出 KO 和 pathway 丰度"
+
+  metagenomic_assembly:
+    primary:
+      name: MEGAHIT
+      version: "1.2.9"
+      environment: env_megahit_1_2
+      tool_tag: megahit
+      command_hints:
+        input_type: "paired FASTQ (.fastq.gz, clean)"
+        paired_handling: "separate"
+        key_flags: ["-1", "-2", "-o", "--k-list", "--num-cpu-threads"]
+        db_flag: null
+        output_per_sample: "megahit/{sample}_megahit_contigs.fa"
+        merge_step: null
+        notes: "PE 通过 -1 reads_R1.fq -2 reads_R2.fq; --k-list 默认 21,29,39,59,79,99; 单样本独立组装，多样本可 co-assembly"
+    alternatives:
+      - name: metaSPAdes
+        version: "3.15.5"
+        environment: env_spades_3_15
+        tool_tag: spades
+        command_hints:
+          input_type: "paired FASTQ (.fastq.gz, clean)"
+          paired_handling: "separate"
+          key_flags: ["--meta", "-1", "-2", "-o", "--threads"]
+          db_flag: null
+          output_per_sample: "spades/{sample}_spades_contigs.fa"
+          merge_step: null
+          notes: "--meta 开启宏基因组模式; -1 R1 -2 R2 分别传入; 同时产出 scaffolds.fa"
+
+  gene_prediction:
+    primary:
+      name: Prodigal
+      version: "2.6.3"
+      environment: env_megahit_1_2
+      tool_tag: prodigal
+      command_hints:
+        input_type: "FASTA contigs (.fa)"
+        paired_handling: null
+        key_flags: ["-i", "-a", "-d", "-o", "-p"]
+        db_flag: null
+        output_per_sample: "prodigal/{sample}_prodigal_genes.fna"
+        merge_step: null
+        notes: "-p meta 用于宏基因组; -a 蛋白质序列 -d 核酸序列 -o GFF; 输入 contigs ≥ 单样本, 输出按 contig 拆分"
+    alternatives:
+      - name: MetaGeneMark
+        version: "3.38"
+        environment: env_gene_annotation
+        tool_tag: mgm
+        command_hints:
+          input_type: "FASTA contigs (.fa)"
+          paired_handling: null
+          key_flags: ["-m", "-o"]
+          db_flag: null
+          output_per_sample: "mgm/{sample}_mgm_genes.fna"
+          merge_step: null
+          notes: "gmhmmp -m MetaGeneMark_classifier.mod -o output.gff input.fa"
+
+  gene_clustering:
+    primary:
+      name: CD-HIT
+      version: "4.8.1"
+      environment: env_gene_annotation
+      tool_tag: cdhit
+      command_hints:
+        input_type: "FASTA genes (.fna)"
+        paired_handling: null
+        key_flags: ["-i", "-o", "-c", "-M", "-T"]
+        db_flag: null
+        output_per_sample: "cdhit/{sample}_cdhit_clustered.fa"
+        merge_step: "合并所有样本基因 → cd-hit → nonredundant_genes_cdhit.fa + clusters.clstr"
+        notes: "-c 0.95 为 95% 一致性聚类; 先 cat 所有样本基因文件，再 cd-hit 聚类去冗余"
+
+  gene_annotation:
+    primary:
+      name: EggNOG-mapper
+      version: "2.1.12"
+      environment: env_eggnog_2_1
+      tool_tag: eggnog
+      command_hints:
+        input_type: "FASTA proteins (.faa)"
+        paired_handling: null
+        key_flags: ["-i", "--output", "--data_dir", "--cpu"]
+        db_flag: "--data_dir {db_path}"
+        output_per_sample: "eggnog/{sample}_eggnog_annotations.tsv"
+        merge_step: null
+        notes: "输入蛋白质序列（Prodigal 的 .faa 输出）; 产出 KEGG/COG/GO 注释"
+    alternatives:
+      - name: DIAMOND
+        version: "2.1.0"
+        environment: env_gene_annotation
+        tool_tag: diamond
+        command_hints:
+          input_type: "FASTA proteins (.faa)"
+          paired_handling: null
+          key_flags: ["blastp", "--db", "--query", "--out", "--threads"]
+          db_flag: "--db {db_path}"
+          output_per_sample: "diamond/{sample}_diamond_nr.tsv"
+          merge_step: null
+          notes: "diamond blastp --query genes.faa --db nr.dmnd --out output.tsv; 结果可再映射到 KEGG/COG"
+
+  alpha_diversity:
+    primary:
+      name: vegan
+      version: "2.6-4"
+      environment: env_r_microbiome_4_3
+      tool_tag: vegan
+      command_hints:
+        input_type: "TSV abundance table (species_abundance_*.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "vegan/alpha_diversity_vegan.tsv"
+        merge_step: null
+        notes: "R 脚本: vegan::diversity(table, index='shannon'); 计算 Shannon, Simpson, Chao1, Observed; 输出含所有指数的 TSV"
+
+  beta_diversity:
+    primary:
+      name: vegan
+      version: "2.6-4"
+      environment: env_r_microbiome_4_3
+      tool_tag: vegan
+      command_hints:
+        input_type: "TSV abundance table (species_abundance_*.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "vegan/bray_curtis_vegan.tsv"
+        merge_step: null
+        notes: "R 脚本: vegdist(table, method='bray') → pcoa → plot; 产出距离矩阵 + PCoA/NMDS 坐标 + 可视化 PDF"
+
+  differential_abundance:
+    primary:
+      name: MaAsLin2
+      version: "1.16.0"
+      environment: env_r_microbiome_4_3
+      tool_tag: maaslin2
+      command_hints:
+        input_type: "TSV abundance table + metadata table (.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "maaslin2/diff_abundance_maaslin2.tsv"
+        merge_step: null
+        notes: "R 脚本: Maaslin2(input_data, input_metadata, output_dir, fixed_effects=c(...), reference=c(...)); 产出 all_results.tsv + volcano plot"
+    alternatives:
+      - name: DESeq2
+        version: "1.42.0"
+        environment: env_r_microbiome_4_3
+        tool_tag: deseq2
+        command_hints:
+          input_type: "TSV abundance table + metadata table (.tsv)"
+          paired_handling: null
+          key_flags: null
+          db_flag: null
+          output_per_sample: "deseq2/diff_abundance_deseq2.tsv"
+          merge_step: null
+          notes: "R 脚本: DESeqDataSetFromMatrix → DESeq → results; 输入为整数 count 表（非相对丰度）; 需 size factor 归一化"
+      - name: ANCOM-BC
+        version: "2.4.0"
+        environment: env_r_microbiome_4_3
+        tool_tag: ancombc
+        command_hints:
+          input_type: "TSV abundance table + metadata table (.tsv)"
+          paired_handling: null
+          key_flags: null
+          db_flag: null
+          output_per_sample: "ancombc/diff_abundance_ancombc.tsv"
+          merge_step: null
+          notes: "R 脚本: ancombc2(data, assay_name, tax_level, fix_formula, rand_formula); 适合零膨胀 compositional 数据"
+      - name: LEfSe
+        version: "1.1.2"
+        environment: env_lefse_1_1
+        tool_tag: lefse
+        command_hints:
+          input_type: "TSV abundance table + metadata table (.tsv)"
+          paired_handling: null
+          key_flags: null
+          db_flag: null
+          output_per_sample: "lefse/diff_abundance_lefse.tsv"
+          merge_step: null
+          notes: "三步: format_input.py → run_lefse.py → plot_res.py; 输入需 LEfSe 特定格式（class + subclass mapping）"
+
+  machine_learning:
+    primary:
+      name: SIAMCAT
+      version: "2.10"
+      environment: env_ml_python_3_11
+      tool_tag: siamcat
+      command_hints:
+        input_type: "TSV abundance table + metadata table (.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "siamcat/ml_results_siamcat.tsv"
+        merge_step: null
+        notes: "Python/R: siamcat() → train → predict; 支持多种 ML 模型; 产出 AUC, feature importance, prediction results"
+    alternatives:
+      - name: randomForest
+        version: "4.7-1.1"
+        environment: env_r_microbiome_4_3
+        tool_tag: rf
+        command_hints:
+          input_type: "TSV abundance table + metadata table (.tsv)"
+          paired_handling: null
+          key_flags: null
+          db_flag: null
+          output_per_sample: "rf/ml_results_rf.tsv"
+          merge_step: null
+          notes: "R 脚本: randomForest(x, y, ntree, importance=TRUE); 产出 feature importance + OOB error + prediction results"
+      - name: CatBoost
+        version: "1.2.7"
+        environment: env_ml_python_3_11
+        tool_tag: catboost
+        command_hints:
+          input_type: "TSV abundance table + metadata table (.tsv)"
+          paired_handling: null
+          key_flags: null
+          db_flag: null
+          output_per_sample: "catboost/ml_results_catboost.tsv"
+          merge_step: null
+          notes: "Python: CatBoostClassifier/Regressor → fit → predict; 产出 feature importance + SHAP values"
+
+  batch_correction:
+    primary:
+      name: MMUPHin
+      version: "1.10.3"
+      environment: env_batch_correction
+      tool_tag: mmuphin
+      command_hints:
+        input_type: "TSV abundance table + metadata table (.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "mmuphin/corrected_abundance_mmuphin.tsv"
+        merge_step: null
+        notes: "R 脚本: run_MMUPHin(feature_table, metadata, batch_var, covariates); 产出 batch-corrected abundance + diagnostic plots"
+
+  strain_profiling:
+    primary:
+      name: StrainPhlAn
+      version: "3.0.10"
+      environment: env_strainphlan_3_0
+      tool_tag: strainphlan
+      command_hints:
+        input_type: "FASTQ + MetaPhlAn profile (.tsv)"
+        paired_handling: null
+        key_flags: ["--samples", "--reference", "--output_dir"]
+        db_flag: null
+        output_per_sample: "strainphlan/{sample}_strainphlan_tree.tre"
+        merge_step: "合并所有样本 → strain_abundance_strainphlan.tsv"
+        notes: "依赖 MetaPhlAn 的输出; 提取 species-specific markers 做 strain-level 比对; 产出 phylogenetic tree + strain 丰度"
+
+  network_analysis:
+    primary:
+      name: SparCC
+      version: "0.1.0"
+      environment: env_r_microbiome_4_3
+      tool_tag: sparcc
+      command_hints:
+        input_type: "TSV abundance table (species_abundance_*.tsv)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "sparcc/cooccurrence_network_sparcc.tsv"
+        merge_step: null
+        notes: "SparCC 用于 compositional 数据下的微生物共现网络; 也可用 R igraph/psych/vegan 做相关性网络; 产出 network edges + Cytoscape 可视化"
+
+  multi_omics_integration:
+    primary:
+      name: MOFA2
+      version: "1.10.0"
+      environment: env_mofa_1_10
+      tool_tag: mofa2
+      command_hints:
+        input_type: "multiple TSV tables (taxonomy + function + metabolomics)"
+        paired_handling: null
+        key_flags: null
+        db_flag: null
+        output_per_sample: "mofa2/multiomics_mofa2.hdf5"
+        merge_step: null
+        notes: "R/Python: create_mofa → prepare_mofa → run_mofa; 输入为多个 omics 层的矩阵（行=样本,列=feature）; 产出 factors, weights, variance decomposition"
+
+# === 工具元数据（供 workflow-extractor AI 判断使用） ===
+tool_metadata:
+  # 平台级工具 → 展开为多个 canonical step
+  QIIME2:
+    type: platform
+    expands_to:
+      - quality_control          # DADA2 / deblur
+      - taxonomic_profiling_16S  # feature-classifier
+      - alpha_diversity          # diversity plugin
+      - beta_diversity           # diversity plugin
+    note: "QIIME2 内部步骤不拆分更细的子步骤。16S 数据使用 QIIME2 时通常不单独做 host_decontamination。"
+
+  mothur:
+    type: platform
+    expands_to:
+      - quality_control
+      - taxonomic_profiling_16S
+      - alpha_diversity
+      - beta_diversity
+    note: "mothur 流程与 QIIME2 类似，涵盖从质控到多样性分析的全流程。"
+
+  metaWRAP:
+    type: platform
+    internal_tools: [CheckM, MEGAHIT, CONCOCT, MaxBin2, MetaBAT2, Prodigal]
+    note: "metaWRAP 是宏基因组分箱平台，内部调用 MEGAHIT(assembly)、CheckM(bin quality)、Prodigal(gene prediction)等。这些内部工具不在 canonical workflow 中单独列 step，除非论文明确描述了独立使用场景。"
+
+  Anvi'o:
+    type: platform
+    expands_to:
+      - taxonomic_profiling_SMG
+      - functional_profiling
+    internal_tools: [Prodigal, HMMER, DIAMOND]
+    note: "交互式多组学分析平台。内部调用 Prodigal 做基因预测、DIAMOND 做功能注释、HMMER 做 HMM 搜索。"
+
+  # 工具内部依赖 → 不在 canonical workflow 中单独列 step
+  MetaPhlAn:
+    type: standalone
+    internal_dependencies: [Bowtie2]
+    note: "MetaPhlAn 内部调用 Bowtie2 比对 marker 基因。此 Bowtie2 不是独立的 host_decontamination step。"
+
+  HUMAnN:
+    type: standalone
+    internal_dependencies: [DIAMOND, Bowtie2]
+    note: "HUMAnN 内部调用 DIAMOND 做蛋白比对、Bowtie2 做核苷酸比对。这些是其内部引擎，不是独立步骤。"
+
+  StrainPhlAn:
+    type: standalone
+    internal_dependencies: [Bowtie2, MetaPhlAn]
+    note: "StrainPhlAn 依赖 MetaPhlAn 的物种 profile 输出，内部调用 Bowtie2 做 strain-level 比对。"
+
+  Kraken2:
+    type: standalone
+    internal_dependencies: [Bracken]
+    note: "Bracken 是 Kraken2 的下游丰度估计工具，通常与 Kraken2 在同一 canonical step(taxonomic_profiling_SMG)内完成。"
+
+  PICRUSt2:
+    type: standalone
+    internal_dependencies: []
+    note: "16S 功能预测工具。输入是 16S ASV/OTU 表和代表序列，不依赖其他分析工具。"
+
+  # 多功能工具（同一工具在不同上下文中属于不同 step）
+  Bowtie2:
+    type: multi_role
+    roles:
+      - role: host_decontamination
+        context: "独立使用 Bowtie2 将 reads 比对到宿主参考基因组并过滤"
+      - role: internal_dependency
+        context: "被 MetaPhlAn/HUMAnN/StrainPhlAn 等工具内部调用"
+    note: "AI 需要根据论文上下文判断 Bowtie2 是独立分析步骤还是内部依赖。"
+
+  BWA:
+    type: multi_role
+    roles:
+      - role: host_decontamination
+        context: "独立使用 BWA-MEM 将 reads 比对到宿主参考基因组"
+      - role: assembly_qc
+        context: "将 contigs 或 reads 比对到参考基因组用于组装质量评估"
+    note: "BWA 在 host_decontamination 和 assembly QC 中都可能出现。"
+
+  Prodigal:
+    type: multi_role
+    roles:
+      - role: gene_prediction
+        context: "独立运行 Prodigal 对组装好的 contigs 做基因预测"
+      - role: internal_dependency
+        context: "被 metaWRAP / Anvi'o 等平台内部调用"
+    note: "仅在论文明确描述为独立分析步骤时才单独列 step。"
+
+  CheckM:
+    type: multi_role
+    roles:
+      - role: bin_qc
+        context: "独立使用 CheckM 评估 MAG 完整度和污染度"
+      - role: internal_dependency
+        context: "被 metaWRAP 等平台内部调用"
+    note: "MAG 质量评估步骤。metaWRAP 内部调用时不单独列 step。"
+
+# === 环境 Recipe（死命令，env-manager 直接执行）===
+# 数据处理工具：版本精确匹配环境名
+# R/Python 共享环境：不写死包版本，让包管理器自行处理兼容性
+# 安装失败 → conda → mamba → AI 分析修复 → 用户手动（与问题3流程一致）
+
+environments:
+  # === Pipeline 工具 ===
+  env_tesseract:
+    recipe: "conda create -n env_tesseract -c conda-forge tesseract -y"
+
+  # === 测序数据处理 ===
+  env_fastp_0_23:
+    recipe: "conda create -n env_fastp_0_23 -c bioconda -c conda-forge fastp=0.23.4 multiqc=1.21 -y"
+
+  env_trimmomatic_0_39:
+    recipe: "conda create -n env_trimmomatic_0_39 -c bioconda -c conda-forge trimmomatic=0.39 -y"
+
+  env_bowtie2_2_5:
+    recipe: "conda create -n env_bowtie2_2_5 -c bioconda -c conda-forge bowtie2=2.5.4 samtools=1.20 -y"
+
+  env_bwa_0_7:
+    recipe: "conda create -n env_bwa_0_7 -c bioconda -c conda-forge bwa=0.7.18 samtools=1.20 -y"
+
+  # === 16S 分析 ===
+  env_qiime2_2024_2:
+    recipe: "conda create -n env_qiime2_2024_2 -c qiime2 -c conda-forge -c bioconda qiime2=2024.2 q2-dada2 q2-feature-classifier q2-diversity -y"
+
+  env_mothur_1_48:
+    recipe: "conda create -n env_mothur_1_48 -c bioconda -c conda-forge mothur=1.48.0 vsearch=2.27.0 -y"
+
+  # === 宏基因组分类 ===
+  env_metaphlan_4_0:
+    recipe: "conda create -n env_metaphlan_4_0 -c bioconda -c conda-forge metaphlan=4.0.6 bowtie2=2.5.4 samtools=1.20 -y"
+
+  env_motus_3_0:
+    recipe: "conda create -n env_motus_3_0 -c bioconda -c conda-forge motus=3.0.3 samtools=1.20 -y"
+
+  env_kraken2_2_1:
+    recipe: "conda create -n env_kraken2_2_1 -c bioconda -c conda-forge kraken2=2.1.3 bracken=2.9 -y"
+
+  env_humann_3_9:
+    recipe: "conda create -n env_humann_3_9 -c bioconda -c conda-forge humann=3.9 metaphlan=4.0.6 -y"
+
+  env_picrust2_2_5:
+    recipe: "conda create -n env_picrust2_2_5 -c bioconda -c conda-forge picrust2=2.5.2 -y"
+
+  # === 宏基因组组装 ===
+  env_megahit_1_2:
+    recipe: "conda create -n env_megahit_1_2 -c bioconda -c conda-forge megahit=1.2.9 quast=5.2.0 prodigal=2.6.3 -y"
+
+  env_spades_3_15:
+    recipe: "conda create -n env_spades_3_15 -c bioconda -c conda-forge spades=3.15.5 -y"
+
+  # === 基因注释 ===
+  env_gene_annotation:
+    recipe: "conda create -n env_gene_annotation -c bioconda -c conda-forge cd-hit=4.8.1 diamond=2.1.0 prokka=1.14.6 -y"
+
+  env_eggnog_2_1:
+    recipe: "conda create -n env_eggnog_2_1 -c bioconda -c conda-forge eggnog-mapper=2.1.12 -y"
+
+  # === R 统计环境（共享环境，包不写死版本） ===
+  env_r_microbiome_4_3:
+    recipe: "conda create -n env_r_microbiome_4_3 -c conda-forge -c bioconda r-base>=4.3 -y && conda run -n env_r_microbiome_4_3 R -e 'install.packages(c(\"phyloseq\", \"vegan\", \"DESeq2\", \"Maaslin2\", \"microbiome\", \"tidyverse\", \"ggplot2\", \"pheatmap\", \"randomForest\", \"e1071\"), repos = \"https://cloud.r-project.org\")' && conda run -n env_r_microbiome_4_3 R -e 'if (!require(\"BiocManager\", quietly = TRUE)) install.packages(\"BiocManager\", repos = \"https://cloud.r-project.org\"); BiocManager::install(c(\"phyloseq\", \"DESeq2\", \"ANCOMBC\", \"metagenomeSeq\", \"edgeR\"), update = FALSE, ask = FALSE)'"
+
+  # === 机器学习环境（共享环境，包不写死版本） ===
+  env_ml_python_3_11:
+    recipe: "conda create -n env_ml_python_3_11 -c conda-forge python=3.11 numpy pandas scipy scikit-learn xgboost catboost matplotlib seaborn jupyter -y && conda run -n env_ml_python_3_11 pip install siamcat"
+
+  # === 菌株分析 ===
+  env_strainphlan_3_0:
+    recipe: "conda create -n env_strainphlan_3_0 -c bioconda -c conda-forge strainphlan=3.0.10 phylophlan=3.0 mafft=7.5 raxml=8.2 -y"
+
+  # === 特殊工具 ===
+  env_lefse_1_1:
+    recipe: "conda create -n env_lefse_1_1 -c bioconda -c conda-forge lefse=1.1.2 -y"
+
+  env_batch_correction:
+    recipe: "conda create -n env_batch_correction -c conda-forge -c bioconda r-base>=4.3 -y && conda run -n env_batch_correction R -e 'if (!require("BiocManager", quietly = TRUE)) install.packages("BiocManager", repos = "https://cloud.r-project.org"); BiocManager::install(c("MMUPHin", "sva"), update = FALSE, ask = FALSE)'"
+
+  env_mofa_1_10:
+    recipe: "conda create -n env_mofa_1_10 -c conda-forge -c bioconda mofapy2=1.10.0 -y"

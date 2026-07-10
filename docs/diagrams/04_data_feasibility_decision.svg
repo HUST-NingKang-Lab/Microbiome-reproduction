@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img">
+<desc>Data feasibility decision tree for reproduction routing.</desc>
+<defs>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.10"/>
+  </filter>
+  <filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F172A" flood-opacity="0.07"/>
+  </filter>
+  <marker id="arrowDark" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#1F2937"/>
+  </marker>
+  <marker id="arrowTeal" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#2A9D8F"/>
+  </marker>
+  <marker id="arrowAmber" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#E9A441"/>
+  </marker>
+  <marker id="arrowRose" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#C65A73"/>
+  </marker>
+  <style>
+    text { font-family: "Inter", "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+    .title { font-size: 38px; font-weight: 760; fill: #1F2937; letter-spacing: -0.5px; }
+    .kicker { font-size: 16px; font-weight: 700; fill: #2A9D8F; letter-spacing: 2.4px; text-transform: uppercase; }
+    .subtitle { font-size: 18px; fill: #64748B; }
+    .h { font-size: 22px; font-weight: 720; fill: #1F2937; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #1F2937; }
+    .body { font-size: 15px; fill: #64748B; }
+    .small { font-size: 13px; fill: #64748B; }
+    .tiny { font-size: 11px; fill: #64748B; letter-spacing: 0.3px; }
+    .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #1F2937; }
+  </style>
+</defs>
+<rect width="100%" height="100%" fill="#FCFCF8"/>
+<text x="80" y="70" class="kicker" text-anchor="start">MICROBIOME REPRODUCTION</text>
+<text x="80" y="118" class="title" text-anchor="start">Data feasibility decision tree</text>
+<text x="82" y="154" class="subtitle" text-anchor="start">A clean decision model for deciding whether a paper can be reproduced, audited, or only surveyed.</text>
+<polygon points="800,190.0 950.0,245 800,300.0 650.0,245" fill="#FFFFFF" stroke="#CAD5E3" stroke-width="1.25" filter="url(#softShadow)"/>
+<text x="800" y="240" class="h2" text-anchor="middle" style="font-size:17px">Is a public data</text>
+<text x="800" y="263" class="h2" text-anchor="middle" style="font-size:17px">accession reported?</text>
+<polygon points="525,375.0 675.0,430 525,485.0 375.0,430" fill="#EAF6F3" stroke="#B7DFD8" stroke-width="1.25" filter="url(#softShadow)"/>
+<text x="525" y="425" class="h2" text-anchor="middle" style="font-size:17px">Can raw reads</text>
+<text x="525" y="448" class="h2" text-anchor="middle" style="font-size:17px">be downloaded?</text>
+<polygon points="1075,375.0 1225.0,430 1075,485.0 925.0,430" fill="#FFF4DC" stroke="#F0D19B" stroke-width="1.25" filter="url(#softShadow)"/>
+<text x="1075" y="425" class="h2" text-anchor="middle" style="font-size:17px">Is processed data</text>
+<text x="1075" y="448" class="h2" text-anchor="middle" style="font-size:17px">sufficient?</text>
+<polygon points="525,570.0 675.0,625 525,680.0 375.0,625" fill="#EAF6F3" stroke="#B7DFD8" stroke-width="1.25" filter="url(#softShadow)"/>
+<text x="525" y="620" class="h2" text-anchor="middle" style="font-size:17px">Is metadata</text>
+<text x="525" y="643" class="h2" text-anchor="middle" style="font-size:17px">analysis-ready?</text>
+<polygon points="1075,570.0 1225.0,625 1075,680.0 925.0,625" fill="#FCEEF3" stroke="#E8B7C3" stroke-width="1.25" filter="url(#softShadow)"/>
+<text x="1075" y="620" class="h2" text-anchor="middle" style="font-size:17px">Are groups and</text>
+<text x="1075" y="643" class="h2" text-anchor="middle" style="font-size:17px">contrasts recoverable?</text>
+<rect x="250" y="800" width="270" height="112" rx="22" fill="#EEF7EC" stroke="#D8DEE8" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<rect x="250" y="800" width="270" height="8" rx="4" fill="#5A8F57"/>
+<text x="274" y="842" class="h2" text-anchor="start">Full reproduction</text>
+<text x="274" y="872" class="body" text-anchor="start">raw data + metadata</text>
+<text x="274" y="894" class="body" text-anchor="start">support target workflow</text>
+<rect x="610" y="800" width="270" height="112" rx="22" fill="#FFF4DC" stroke="#D8DEE8" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<rect x="610" y="800" width="270" height="8" rx="4" fill="#E9A441"/>
+<text x="634" y="842" class="h2" text-anchor="start">Partial reproduction</text>
+<text x="634" y="872" class="body" text-anchor="start">missing pieces require</text>
+<text x="634" y="894" class="body" text-anchor="start">bounded assumptions</text>
+<rect x="970" y="800" width="270" height="112" rx="22" fill="#FCEEF3" stroke="#D8DEE8" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<rect x="970" y="800" width="270" height="8" rx="4" fill="#C65A73"/>
+<text x="994" y="842" class="h2" text-anchor="start">Audit only</text>
+<text x="994" y="872" class="body" text-anchor="start">claims can be inspected,</text>
+<text x="994" y="894" class="body" text-anchor="start">not recomputed</text>
+<rect x="1290" y="800" width="230" height="112" rx="22" fill="#F1EEFF" stroke="#D8DEE8" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<rect x="1290" y="800" width="230" height="8" rx="4" fill="#6D5BD0"/>
+<text x="1314" y="842" class="h2" text-anchor="start">Stop / ask</text>
+<text x="1314" y="872" class="body" text-anchor="start">Level-3 decision</text>
+<text x="1314" y="894" class="body" text-anchor="start">or external data</text>
+<line x1="710" y1="280" x2="595" y2="385" stroke="#2A9D8F" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowTeal)"/>
+<text x="610" y="328" class="small" text-anchor="middle" style="fill:#2A9D8F;font-weight:700">yes</text>
+<line x1="890" y1="280" x2="1005" y2="385" stroke="#E9A441" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowAmber)"/>
+<text x="988" y="328" class="small" text-anchor="middle" style="fill:#E9A441;font-weight:700">no</text>
+<line x1="525" y1="485" x2="525" y2="570" stroke="#2A9D8F" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowTeal)"/>
+<text x="548" y="535" class="small" text-anchor="start" style="fill:#2A9D8F;font-weight:700">yes</text>
+<path d="M450,430 C330,505 325,690 385,800" fill="none" stroke="#C65A73" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRose)"/>
+<text x="354" y="575" class="small" text-anchor="start" style="fill:#C65A73;font-weight:700">no</text>
+<line x1="1075" y1="485" x2="1075" y2="570" stroke="#E9A441" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arrowAmber)"/>
+<text x="1098" y="535" class="small" text-anchor="start" style="fill:#E9A441;font-weight:700">yes</text>
+<path d="M1150,430 C1298,512 1410,660 1405,800" fill="none" stroke="#6D5BD0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowDark)"/>
+<text x="1306" y="585" class="small" text-anchor="start" style="fill:#6D5BD0;font-weight:700">no</text>
+<path d="M470,670 C415,725 390,760 385,800" fill="none" stroke="#5A8F57" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowTeal)"/>
+<text x="430" y="737" class="small" text-anchor="start" style="fill:#5A8F57;font-weight:700">yes</text>
+<path d="M580,670 C655,725 705,760 745,800" fill="none" stroke="#E9A441" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowAmber)"/>
+<text x="655" y="735" class="small" text-anchor="start" style="fill:#E9A441;font-weight:700">partial</text>
+<path d="M1030,670 C1000,725 995,760 1105,800" fill="none" stroke="#C65A73" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRose)"/>
+<text x="1016" y="738" class="small" text-anchor="start" style="fill:#C65A73;font-weight:700">yes</text>
+<path d="M1125,670 C1235,730 1320,770 1405,800" fill="none" stroke="#6D5BD0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowDark)"/>
+<text x="1245" y="735" class="small" text-anchor="start" style="fill:#6D5BD0;font-weight:700">unclear</text>
+</svg>

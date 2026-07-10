@@ -1,0 +1,21 @@
+name: Validate repository structure
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate structure
+        shell: pwsh
+        run: ./scripts/validate_structure.ps1
+
+      - name: Check for private or large data files
+        shell: pwsh
+        run: ./scripts/check_no_private_data.ps1

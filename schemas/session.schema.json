@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HUST-NingKang-Lab/Microbiome-reproduction/schemas/session.schema.json",
+  "title": "microbiome-reproduction session",
+  "type": "object",
+  "required": ["session_id", "created_at", "mode", "status", "current_stage", "stages_completed", "user_input"],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "description": "ISO-8601 timestamp."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["extract", "reproduce", "audit", "batch_survey", "resume"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["initializing", "running", "waiting_for_user", "blocked", "error", "completed"]
+    },
+    "current_stage": {
+      "type": ["string", "null"]
+    },
+    "stages_completed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "user_input": {
+      "type": "object",
+      "required": ["pdf_path", "workdir"],
+      "properties": {
+        "pdf_path": {
+          "type": ["string", "null"]
+        },
+        "workdir": {
+          "type": "string"
+        },
+        "raw_data_path": {
+          "type": ["string", "null"]
+        },
+        "metadata_path": {
+          "type": ["string", "null"]
+        },
+        "supplementary_pdf_path": {
+          "type": ["string", "null"]
+        },
+        "cpu": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "dry_run": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

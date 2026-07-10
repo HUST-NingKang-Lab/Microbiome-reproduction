@@ -1,0 +1,68 @@
+# 默认数据库列表 — 仅记录最新版本作为默认
+#
+# ⚠️ 此文件只提供默认值。实际使用时：
+#   1. 论文指定了数据库版本 → AI 查找并使用论文版本
+#   2. 论文未指定 → 使用此处的默认版本
+#   3. 找不到对应版本 → AI 判断能否用默认版替代，记录版本降级
+#
+# 每条记录的 download/install 仅供参考，AI 在执行时验证并查找可用的下载地址。
+
+db_root: "/data/databases"
+
+databases:
+  human_GRCh38:
+    path: "{{db_root}}/GRCh38/GRCh38.primary_assembly.genome.fa"
+    type: runtime_path
+    size: "~3.2 GB"
+    note: "宿主去污染必需。下载后需构建 Bowtie2/BWA 索引"
+
+  metaphlan_db:
+    path: "{{db_root}}/metaphlan/mpa_latest"
+    type: self_install
+    size: "~15 GB"
+    note: "MetaPhlAn 4 默认数据库"
+
+  kraken2_standard:
+    path: "{{db_root}}/kraken2/standard"
+    type: self_install
+    size: "~47 GB"
+    note: "Kraken2 标准库，kraken2-build --standard --db"
+
+  humann_uniref90:
+    path: "{{db_root}}/humann/uniref90"
+    type: self_install
+    size: "~5.8 GB"
+
+  humann_chocophlan:
+    path: "{{db_root}}/humann/chocophlan"
+    type: self_install
+    size: "~9.3 GB"
+
+  silva:
+    path: "{{db_root}}/silva/latest"
+    type: runtime_path
+    size: "~500 MB"
+    note: "QIIME2 16S 分类器。最新版为 138.1"
+
+  greengenes2:
+    path: "{{db_root}}/greengenes2/latest"
+    type: self_install
+    size: "~300 MB"
+    note: "qiime greengenes2-fetch 获取"
+
+  eggnog:
+    path: "{{db_root}}/eggnog/latest"
+    type: self_install
+    size: "~50 GB"
+
+  gtdb:
+    path: "{{db_root}}/gtdb/latest"
+    type: pre_bind
+    size: "~80 GB"
+    note: "下载后需 gtdbtk config --dbpath 绑定"
+
+  checkm_data:
+    path: "{{db_root}}/checkm/latest"
+    type: pre_bind
+    size: "~1.5 GB"
+    note: "下载后需 checkm data setRoot 绑定"

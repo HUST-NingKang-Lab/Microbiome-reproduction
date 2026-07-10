@@ -1,0 +1,27 @@
+# Runtime outputs
+runs/
+workdir/
+outputs/
+*.log
+
+# Large sequencing data
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.bam
+*.sam
+*.cram
+
+# Archives and temporary files
+*.zip
+*.tar
+*.tar.gz
+*.tmp
+.tmp/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

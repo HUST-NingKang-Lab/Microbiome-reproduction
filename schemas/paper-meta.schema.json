@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HUST-NingKang-Lab/Microbiome-reproduction/schemas/paper-meta.schema.json",
+  "title": "Paper metadata",
+  "type": "object",
+  "required": ["title", "study_type", "omics_type", "data_availability", "code_availability"],
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "doi": {
+      "type": ["string", "null"]
+    },
+    "year": {
+      "type": ["integer", "null"],
+      "minimum": 1900
+    },
+    "journal": {
+      "type": ["string", "null"]
+    },
+    "study_type": {
+      "type": "string"
+    },
+    "omics_type": {
+      "type": "string",
+      "enum": ["16S", "shotgun_metagenomics", "metatranscriptomics", "metabolomics", "multi_omics", "other", "unknown"]
+    },
+    "accessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "data_availability": {
+      "type": "string",
+      "enum": ["available", "partially_available", "not_available", "unclear"]
+    },
+    "code_availability": {
+      "type": "string",
+      "enum": ["available", "partially_available", "not_available", "unclear"]
+    },
+    "main_claims": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

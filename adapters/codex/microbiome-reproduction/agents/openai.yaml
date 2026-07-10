@@ -1,0 +1,4 @@
+interface:
+  display_name: "Microbiome Reproduction"
+  short_description: "Reproduce and audit microbiome research papers"
+  default_prompt: "Use $microbiome-reproduction to assess and reproduce this microbiome paper."

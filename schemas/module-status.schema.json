@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HUST-NingKang-Lab/Microbiome-reproduction/schemas/module-status.schema.json",
+  "title": "Module status",
+  "type": "object",
+  "required": ["module", "status", "summary", "artifacts", "warnings", "next_action", "blocking_issues"],
+  "properties": {
+    "module": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "blocked", "error"]
+    },
+    "summary": {
+      "type": "object"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "next_action": {
+      "type": "string",
+      "enum": ["proceed", "human_decision_required", "retry", "abort"]
+    },
+    "blocking_issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

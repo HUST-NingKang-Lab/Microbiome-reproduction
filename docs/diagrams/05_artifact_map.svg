@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img">
+<desc>Map of workdir artifacts and their downstream uses.</desc>
+<defs>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.10"/>
+  </filter>
+  <filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%">
+    <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F172A" flood-opacity="0.07"/>
+  </filter>
+  <marker id="arrowDark" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#1F2937"/>
+  </marker>
+  <marker id="arrowTeal" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#2A9D8F"/>
+  </marker>
+  <marker id="arrowAmber" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#E9A441"/>
+  </marker>
+  <marker id="arrowRose" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+    <path d="M2,2 L10,6 L2,10 Z" fill="#C65A73"/>
+  </marker>
+  <style>
+    text { font-family: "Inter", "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+    .title { font-size: 38px; font-weight: 760; fill: #1F2937; letter-spacing: -0.5px; }
+    .kicker { font-size: 16px; font-weight: 700; fill: #2A9D8F; letter-spacing: 2.4px; text-transform: uppercase; }
+    .subtitle { font-size: 18px; fill: #64748B; }
+    .h { font-size: 22px; font-weight: 720; fill: #1F2937; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #1F2937; }
+    .body { font-size: 15px; fill: #64748B; }
+    .small { font-size: 13px; fill: #64748B; }
+    .tiny { font-size: 11px; fill: #64748B; letter-spacing: 0.3px; }
+    .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #1F2937; }
+  </style>
+</defs>
+<rect width="100%" height="100%" fill="#FCFCF8"/>
+<text x="80" y="70" class="kicker" text-anchor="start">MICROBIOME REPRODUCTION</text>
+<text x="80" y="118" class="title" text-anchor="start">Artifact map</text>
+<text x="82" y="154" class="subtitle" text-anchor="start">The run directory is treated as a structured scientific record, not a temporary scratch folder.</text>
+<rect x="95" y="220" width="610" height="680" rx="34" fill="#FFFFFF" stroke="#CAD5E3" stroke-width="1.25" opacity="1" filter="url(#softShadow)"/>
+<text x="150" y="280" class="h" text-anchor="start">Reproduction workdir</text>
+<text x="150" y="315" class="subtitle" text-anchor="start">Every step writes a recoverable, inspectable artifact.</text>
+<rect x="145" y="365" width="500" height="58" rx="16" fill="#EAF2FA" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="394" r="8" fill="#1F4E79"/>
+<text x="200" y="391" class="mono" text-anchor="start">session/</text>
+<text x="360" y="391" class="small" text-anchor="start">mode, user decisions, resume pointers</text>
+<rect x="145" y="435" width="500" height="58" rx="16" fill="#EAF6F3" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="464" r="8" fill="#2A9D8F"/>
+<text x="200" y="461" class="mono" text-anchor="start">01_interpretation/</text>
+<text x="360" y="461" class="small" text-anchor="start">workflow skeleton and paper evidence</text>
+<rect x="145" y="505" width="500" height="58" rx="16" fill="#EAF6F3" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="534" r="8" fill="#2A9D8F"/>
+<text x="200" y="531" class="mono" text-anchor="start">02_data_check/</text>
+<text x="360" y="531" class="small" text-anchor="start">accessions, metadata matrix, feasibility</text>
+<rect x="145" y="575" width="500" height="58" rx="16" fill="#F1EEFF" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="604" r="8" fill="#6D5BD0"/>
+<text x="200" y="601" class="mono" text-anchor="start">04_env_check/</text>
+<text x="360" y="601" class="small" text-anchor="start">tool versions and reference DB status</text>
+<rect x="145" y="645" width="500" height="58" rx="16" fill="#F1EEFF" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="674" r="8" fill="#6D5BD0"/>
+<text x="200" y="671" class="mono" text-anchor="start">05_commands/</text>
+<text x="360" y="671" class="small" text-anchor="start">reviewed scripts, command manifests</text>
+<rect x="145" y="715" width="500" height="58" rx="16" fill="#FFF4DC" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="744" r="8" fill="#E9A441"/>
+<text x="200" y="741" class="mono" text-anchor="start">06_output/</text>
+<text x="360" y="741" class="small" text-anchor="start">logs, tables, figures, intermediate data</text>
+<rect x="145" y="785" width="500" height="58" rx="16" fill="#EEF7EC" stroke="#D8DEE8" stroke-width="1.0" opacity="1"/>
+<circle cx="176" cy="814" r="8" fill="#5A8F57"/>
+<text x="200" y="811" class="mono" text-anchor="start">07_report/</text>
+<text x="360" y="811" class="small" text-anchor="start">claim comparison and final audit report</text>
+<rect x="895" y="240" width="520" height="150" rx="28" fill="#EAF2FA" stroke="#B8CEE5" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<text x="1155" y="300" class="h" text-anchor="middle">Resume and provenance</text>
+<text x="1155" y="338" class="body" text-anchor="middle">history-aware reruns, checkpoint selection,</text>
+<text x="1155" y="362" class="body" text-anchor="middle">transparent decision trail</text>
+<rect x="895" y="455" width="520" height="150" rx="28" fill="#FFF4DC" stroke="#F0D19B" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<text x="1155" y="515" class="h" text-anchor="middle">Execution safety</text>
+<text x="1155" y="553" class="body" text-anchor="middle">dry-run review, bounded fixes,</text>
+<text x="1155" y="577" class="body" text-anchor="middle">error-classified recovery</text>
+<rect x="895" y="670" width="520" height="150" rx="28" fill="#EEF7EC" stroke="#B7D8B3" stroke-width="1.1" opacity="1" filter="url(#softShadow)"/>
+<text x="1155" y="730" class="h" text-anchor="middle">Publishable evidence</text>
+<text x="1155" y="768" class="body" text-anchor="middle">outputs linked back to paper claims,</text>
+<text x="1155" y="792" class="body" text-anchor="middle">not just command completion</text>
+<path d="M645,395 C760,360 810,315 895,315" fill="none" stroke="#1F4E79" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowDark)"/>
+<path d="M645,605 C760,565 810,530 895,530" fill="none" stroke="#E9A441" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowAmber)"/>
+<path d="M645,815 C760,780 810,745 895,745" fill="none" stroke="#5A8F57" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowTeal)"/>
+</svg>
