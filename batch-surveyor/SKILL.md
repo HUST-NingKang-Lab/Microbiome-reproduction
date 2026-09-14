@@ -1,21 +1,21 @@
 # batch-surveyor
 
-## 职责
+## Responsibilities
 
-批量扫描 PDF 目录，对每篇调用 workflow-extractor（`extract_auto`），聚合结果为 TSV。
+Scan a directory of PDFs in bulk, invoke workflow-extractor (`extract_auto`) for each paper, and aggregate the results into a TSV file.
 
-**不含任何论文分析逻辑。分析全部由 workflow-extractor 完成。** 本 skill 只做：遍历目录 → 调 workflow-extractor → 读产出文件 → 写 TSV 行。
-
----
-
-## 输入
-
-- `pdf_dir`：PDF 目录路径
-- `workdir`：输出目录
+**This skill contains no paper-analysis logic. All analysis is performed by workflow-extractor.** This skill only traverses the directory → invokes workflow-extractor → reads the output → writes TSV rows.
 
 ---
 
-## 输出
+## Inputs
+
+- `pdf_dir`: path to the PDF directory
+- `workdir`: output directory
+
+---
+
+## Outputs
 
 ```
 workdir/batch_survey_results.tsv
@@ -24,64 +24,64 @@ workdir/batch_checkpoint.json
 
 ---
 
-## 一、启动流程
+## 1. Startup Workflow
 
 ```
-1. 不询问 raw_data_path / metadata_path / cpu（批量模式，全部默认 null）
+1. Do not ask for raw_data_path / metadata_path / cpu (all default to null in batch mode)
 
-2. 检查 batch_checkpoint.json 是否存在 → 恢复断点
+2. Check whether batch_checkpoint.json exists → resume from the checkpoint
 
-3. 扫描 pdf_dir，过滤 .pdf，解析文件名
+3. Scan pdf_dir, filter for .pdf files, and parse filenames
 
-4. 分批（每批 5 篇），并行处理
+4. Split into batches of five papers and process them concurrently
 
-5. 每篇处理完 → 追加 TSV → 更新 checkpoint
+5. After each paper is processed → append to the TSV → update the checkpoint
 
-6. 全部完成 → 输出统计
+6. After all papers are complete → output summary statistics
 ```
 
 ---
 
-## 二、非研究文章预过滤
+## 2. Prefiltering Non-Research Articles
 
-此逻辑由**主 skill 在 OCR 阶段执行**（主 skill 有 Bash 权限，batch-surveyor 无执行能力）。详见主 SKILL.md 批量审查模式 > 执行流程 > ocr_one()。
+This logic is executed by the **main skill during the OCR stage** (the main skill has Bash access; batch-surveyor cannot execute commands). See Main SKILL.md > Batch Survey Mode > Execution Workflow > ocr_one().
 
-综述、教育案例等文章在 OCR 后通过关键词匹配检测，命中后直接写入 TSV（`data_type=other, tier=MINIMALLY_SPECIFIED`），不进入 Agent 队列。实测约 35% 的论文被过滤。
+After OCR, reviews, educational cases, and similar articles are detected by keyword matching. Matches are written directly to the TSV (`data_type=other, tier=MINIMALLY_SPECIFIED`) without entering the Agent queue. In practice, approximately 35% of papers are filtered this way.
 
 ---
 
-## 三、单篇处理流程
+## 3. Per-Paper Workflow
 
-对每篇 PDF（非综述），通过 Agent 执行 workflow-extractor `extract_auto` 逻辑：
+For each PDF that is not a review, use an Agent to execute the workflow-extractor `extract_auto` logic:
 
 ```
-Agent 调用:
-  输入: PDF 路径 + PMCID（从文件名解析）
+Agent invocation:
+  Input: PDF path + PMCID (parsed from the filename)
   
-  Agent 必须执行（不可跳过）:
-    步骤 0: pdftotext 提取文本（用 Bash）
-            → 文本行数 < 100 → pdftoppm + tesseract OCR
-            → OCR 也失败 → 返回 PDF_UNREADABLE
+  The Agent must perform all of the following (none may be skipped):
+    Step 0: Extract text with pdftotext (using Bash)
+            → Fewer than 100 lines of text → run pdftoppm + tesseract OCR
+            → OCR also fails → return PDF_UNREADABLE
     
-    步骤 1-3: 三遍阅读（同 workflow-extractor）
-            → 提取 data_type, journal, doi, year, accession
-            → 评估 Specification Tier + Gap Inventory
-            → 评估 Writing Clarity (A/B/C/D/F)
-            → 收集 Level 3 问题（自动选答案，记录为 AUTO_RESOLVED）
+    Steps 1-3: Three-pass reading (as defined by workflow-extractor)
+            → Extract data_type, journal, doi, year, and accession
+            → Assess the Specification Tier + Gap Inventory
+            → Assess Writing Clarity (A/B/C/D/F)
+            → Collect Level 3 questions (select answers automatically and record them as AUTO_RESOLVED)
     
-    步骤 4: 返回 extract_auto JSON
+    Step 4: Return extract_auto JSON
   
-  关键约束:
-    - 禁止弹窗询问用户（AskUserQuestion 禁用）
-    - 禁止等待用户输入
-    - Level 3 问题: AI 自选推荐答案 + 记录问题文字
-    - 补充材料引用: 标记 SUPPLEMENTARY_UNAVAILABLE，继续
-    - 超时: 不限时
+  Critical constraints:
+    - Never open a prompt asking the user a question (AskUserQuestion is disabled)
+    - Never wait for user input
+    - Level 3 questions: the AI selects the recommended answer and records the question text
+    - Supplementary-material references: mark as SUPPLEMENTARY_UNAVAILABLE and continue
+    - Timeout: no time limit
 ```
 
-## 四、Agent 返回格式
+## 4. Agent Return Format
 
-Agent 完成后返回 JSON（在消息体内，不写文件）：
+When finished, the Agent returns JSON in the message body rather than writing a file:
 
 ```json
 {
@@ -125,19 +125,19 @@ Agent 完成后返回 JSON（在消息体内，不写文件）：
 }
 ```
 
-失败时 `status="error"`，`error` 为以下之一：
-- `PDF_UNREADABLE` — 文件损坏/加密
-- `OCR_FAILED` — pdftotext + tesseract 均失败
-- `NO_METHODS` — 不含 Methods 章节
-- `EXTRACTION_ERROR` — 分析过程异常
+On failure, set `status="error"`; `error` must be one of the following:
+- `PDF_UNREADABLE` — the file is corrupted or encrypted
+- `OCR_FAILED` — both pdftotext and tesseract failed
+- `NO_METHODS` — no Methods section is present
+- `EXTRACTION_ERROR` — an exception occurred during analysis
 
 ---
 
-## 五、TSV 写入
+## 5. Writing the TSV
 
-每篇处理完追加一行。output_tsv 不存在时先写表头。
+Append one row after each paper is processed. If output_tsv does not exist, write the header first.
 
-**TSV 列**（共 38 列）：
+**TSV columns** (38 total):
 
 ```
 paper_id  pmid  journal  year  doi  title  data_type  host
@@ -152,12 +152,12 @@ tier_justification  reproducibility_verdict  status  error_type
 retry_count  runtime_seconds
 ```
 
-### 列值映射
+### Column Mapping
 
-主 skill 从 Agent JSON 提取字段写入对应 TSV 列：
+The main skill extracts fields from the Agent JSON and writes them to the corresponding TSV columns:
 
 ```
-JSON 路径                                   → TSV 列
+JSON path                                   → TSV column
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 paper_meta.paper_id                        → paper_id
 paper_meta.pmid                            → pmid
@@ -195,65 +195,65 @@ level3.questions_summary                   → level3_questions_summary
 reproducibility_verdict                    → reproducibility_verdict
 status                                     → status
 error                                      → error_type
-retry_count（主 skill 维护）               → retry_count
-runtime_seconds（主 skill 计时）           → runtime_seconds
+retry_count (maintained by the main skill)  → retry_count
+runtime_seconds (timed by the main skill)   → runtime_seconds
 ```
 
 ---
 
-## 六、自推进并发（强制规范）
+## 6. Self-Advancing Concurrency (Mandatory)
 
-### 6.0 执行方式（唯一允许的方法）
+### 6.0 Execution Method (the Only Permitted Method)
 
-**Agent 工具是唯一允许的并发执行方式。** 每篇论文的分析必须通过 `Agent` 工具启动：
+**The Agent tool is the only permitted method for concurrent execution.** Analysis of each paper must be launched with the `Agent` tool:
 
 ```
 subagent_type: "general-purpose"
 run_in_background: true
 ```
 
-**绝对禁止使用以下方法启动分析任务：**
+**Never launch analysis tasks using any of the following methods:**
 
-| 禁止方法 | 原因 |
+| Prohibited method | Reason |
 |----------|------|
-| `EnterWorktree` / `git worktree` | 创建隔离 git 分支，与批量数据目录结构不兼容 |
-| `claude -p` / `claude --print` CLI | 启动独立进程，无法接收完成通知，无法维持稳态 |
-| `isolation: "worktree"` | Agent 参数，同样导致 git worktree 问题 |
-| shell 方式启动外部 Claude 进程 | 无法集成到会话通知系统 |
+| `EnterWorktree` / `git worktree` | Creates an isolated Git branch, which is incompatible with the batch-data directory structure |
+| `claude -p` / `claude --print` CLI | Starts an independent process that cannot deliver completion notifications or maintain a steady state |
+| `isolation: "worktree"` | An Agent parameter that causes the same Git-worktree problem |
+| Starting an external Claude process from the shell | Cannot integrate with the session notification system |
 
-不允许设置 `isolation` 参数。
+Do not set the `isolation` parameter.
 
-### 6.1 并发模型
+### 6.1 Concurrency Model
 
-核心原则：**不等待**。启动 Agent 后立即进入下一轮，Agent 在后台异步运行。
+Core principle: **do not wait**. Immediately proceed to the next cycle after launching an Agent; Agents run asynchronously in the background.
 
 ```
-启动阶段（快速填满 5 并发）:
-  同一轮对话中连续发起 5 个 Agent(background) 调用
-  不等待任何一个 Agent 完成
-  → 5 个 Agent 在后台真正并发运行
+Startup phase (quickly fill all five concurrency slots):
+  Make five consecutive Agent(background) calls in the same conversation turn
+  Do not wait for any Agent to finish
+  → Five Agents run truly concurrently in the background
 
-稳态维持（完成一个，立即补一个）:
-  收到 <task-notification status="completed">:
-    → 从 result 字段提取 JSON
-    → Bash printf 追加一行到 TSV
-    → 更新 checkpoint
-    → 从队列取下一篇 → Agent(background=true) 启动替补
-  禁止用 TaskOutput 读取 .output 文件（JSONL transcript 会爆上下文）
+Steady-state maintenance (replace each Agent immediately after it finishes):
+  Upon receiving <task-notification status="completed">:
+    → Extract JSON from the result field
+    → Use Bash printf to append one row to the TSV
+    → Update the checkpoint
+    → Take the next paper from the queue → launch its replacement with Agent(background=true)
+  Do not use TaskOutput to read .output files (the JSONL transcript would overwhelm the context)
 
-失败处理:
-  - 成功 → 追加 TSV → update checkpoint
-  - 失败 + retry < 3 → 重新排队
-  - 失败 + retry = 3 → 追加 TSV 一行（status=FAILED）
+Failure handling:
+  - Success → append to the TSV → update the checkpoint
+  - Failure + retry < 3 → requeue
+  - Failure + retry = 3 → append one TSV row (status=FAILED)
 
-收尾: 队列空 + 全部 Agent 完成 → 输出统计
+Completion: queue empty + all Agents finished → output summary statistics
 ```
 
 ---
 
-## 七、断点
+## 7. Checkpoints
 
-`batch_checkpoint.json`：
+`batch_checkpoint.json`:
 
 ```json
 {
@@ -269,11 +269,11 @@ run_in_background: true
 }
 ```
 
-每篇完成或失败后立即更新。
+Update immediately after each paper succeeds or fails.
 
 ---
 
-## 八、进度输出
+## 8. Progress Output
 
 ```
 [1524/10023] smith_2023   OK      (MOSTLY_SPECIFIED, 38s)
@@ -286,8 +286,8 @@ Completed: 9987  Failed: 36  Total: 89h 23m
 
 ---
 
-## 设计规范
+## Design Requirements
 
-- 不修改 workflow-extractor 的分析逻辑
-- 不经过主 skill 的初始化询问（raw_data_path, metadata_path 等默认 null）
-- Agent 必须用 Bash 跑 OCR（pdftotext → tesseract fallback）
+- Do not modify workflow-extractor's analysis logic
+- Skip the main skill's initialization questions (raw_data_path, metadata_path, and similar fields default to null)
+- The Agent must run OCR through Bash (pdftotext → tesseract fallback)

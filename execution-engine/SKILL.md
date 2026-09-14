@@ -1,151 +1,151 @@
 # execution-engine
 
-## 职责
+## Responsibilities
 
-按顺序执行 `05_commands/` 下的脚本，管理 checkpoint，处理错误、中断恢复和分支路径调度。全部串行执行，默认 1 核。
+Execute the scripts under `05_commands/` in order, manage checkpoints, handle errors and interruption recovery, and schedule branching paths. Run everything serially with one CPU core by default.
 
-## 输入
+## Inputs
 
-- `workdir`：工作目录绝对路径（通过 args 传入）
-- 从 workdir 读取：
+- `workdir`: absolute path to the working directory (passed through args)
+- Read from workdir:
   - `paper_meta.yaml` → paired_end, sample_count
-  - `05_commands/*.sh` → 执行脚本列表
-  - `06_output/.checkpoint.json` → 恢复时读取
-- 用户指定：
-  - `raw_data_path` → 原始数据路径（首次运行）
-  - `--from <script_key>` → 从指定脚本开始
-  - `--cpu N` → CPU 核心数（默认 1）
+  - `05_commands/*.sh` → list of scripts to execute
+  - `06_output/.checkpoint.json` → read during recovery
+- User-specified:
+  - `raw_data_path` → raw-data path (first run)
+  - `--from <script_key>` → start from the specified script
+  - `--cpu N` → number of CPU cores (default: 1)
 
-## 输出
+## Outputs
 
 ```
 06_output/
   .checkpoint.json
   logs/
   {tool_tag}/
-    .manifest.json          ← 仅逐样本 CLI 工具
+    .manifest.json          ← Per-sample CLI tools only
     [output files...]
 ```
 
 ---
 
-## 一、执行流程总览
+## 1. Execution Workflow Overview
 
 ```
-execution-engine 收到 action=execute
+execution-engine receives action=execute
          │
          ▼
 ┌─────────────────────────────────────────────┐
-│ Step 0: 启动扫描                            │
-│   - 首次运行 → 检测 PE/SE，统计样本数         │
-│   - 恢复运行 → 扫描 06_output/，重建状态      │
-│   - 确定执行起点                             │
+│ Step 0: Startup scan                        │
+│   - First run → detect PE/SE and count samples │
+│   - Recovery run → scan 06_output/ and rebuild state │
+│   - Determine the execution start point     │
 └──────────┬──────────────────────────────────┘
            │
            ▼
 ┌─────────────────────────────────────────────┐
-│ 遍历 05_commands/*.sh (按文件名排序)          │
-│   对每个脚本:                                │
-│   ├─ 已经是 completed → 跳过                 │
-│   ├─ pending/failed/running → 执行           │
-│   │   ├─ 执行前: 检查输入文件 + 磁盘空间       │
-│   │   ├─ 执行中: 写 checkpoint + .manifest   │
-│   │   ├─ 成功: 标记 completed                │
-│   │   └─ 失败: 错误分类 → 重试/回环/暂停      │
-│   └─ 同 step 多分支 → 顺序执行每个分支         │
+│ Traverse 05_commands/*.sh (sorted by filename) │
+│   For each script:                          │
+│   ├─ Already completed → skip               │
+│   ├─ pending/failed/running → execute       │
+│   │   ├─ Before execution: check input files + disk space │
+│   │   ├─ During execution: write checkpoint + .manifest │
+│   │   ├─ Success: mark completed            │
+│   │   └─ Failure: classify error → retry/loop back/pause │
+│   └─ Multiple branches in one step → execute each branch in order │
 └──────────┬──────────────────────────────────┘
            │
            ▼
-      返回给主 skill
+      Return to the main skill
 ```
 
 ---
 
-## 二、Step 0: 启动扫描
+## 2. Step 0: Startup Scan
 
-### 2.1 首次运行
-
-```
-1. raw_data_path 存在:
-   → ls raw_data_path 检测:
-     - PE/SE: 查找 _R1.fastq.gz / _R2.fastq.gz 配对
-     - 样本数: 按 _R1 文件去重计数
-   → 写入 paper_meta.yaml: paired_end, sample_count
-
-2. 创建 06_output/ 和 06_output/logs/ 目录
-
-3. 列出 05_commands/*.sh → 初始化 .checkpoint.json
-   - 解析脚本名: {step_order}_{canonical_step}_{tool_tag}.sh
-   - 解析分支: __from_{upstream_tool}
-   - 全部初始状态: pending
-
-4. 从第一个脚本开始执行
-```
-
-### 2.2 恢复运行（.checkpoint.json 存在）
+### 2.1 First Run
 
 ```
-1. 验证 JSON 格式:
-   - python -m json.tool → 格式正确 → 继续
-   - 格式错误 → 备份为 .checkpoint.json.corrupt → 重新扫描重建
+1. raw_data_path exists:
+   → Inspect with ls raw_data_path:
+     - PE/SE: locate matching _R1.fastq.gz / _R2.fastq.gz pairs
+     - Sample count: count unique _R1 files
+   → Write to paper_meta.yaml: paired_end, sample_count
 
-2. 扫描 06_output/ 下所有 tool_tag 目录:
-   for each 目录:
-     if .manifest.json 存在:
-       → 读取逐样本状态
+2. Create the 06_output/ and 06_output/logs/ directories
+
+3. List 05_commands/*.sh → initialize .checkpoint.json
+   - Parse script name: {step_order}_{canonical_step}_{tool_tag}.sh
+   - Parse branch: __from_{upstream_tool}
+   - Initial status for every script: pending
+
+4. Begin execution with the first script
+```
+
+### 2.2 Recovery Run (.checkpoint.json Exists)
+
+```
+1. Validate the JSON format:
+   - python -m json.tool → valid format → continue
+   - Invalid format → back up as .checkpoint.json.corrupt → rescan and rebuild
+
+2. Scan every tool_tag directory under 06_output/:
+   for each directory:
+     if .manifest.json exists:
+       → read per-sample status
      else:
-       → 检查预期输出文件是否存在
+       → check whether expected output files exist
 
-3. 对比 .checkpoint.json 与实际:
+3. Compare .checkpoint.json with actual state:
 
-   Case A: checkpoint=completed, 目录存在, .manifest 全completed
-     → 完整有效，跳过
+   Case A: checkpoint=completed, directory exists, all .manifest entries completed
+     → complete and valid; skip
 
-   Case B: checkpoint=running, .manifest 全completed
-     → crash 在写 checkpoint 前 → 自动标记 completed
+   Case B: checkpoint=running, all .manifest entries completed
+     → crash occurred before checkpoint write → automatically mark completed
 
-   Case C: checkpoint=running, .manifest 部分完成
-     → 可续跑 → 删除 "running" 样本的输出文件 → 标记回 "pending"
+   Case C: checkpoint=running, some .manifest entries completed
+     → resumable → delete output files for "running" samples → mark them "pending"
 
-   Case D: checkpoint=completed, 目录不存在
-     → LOST_DATA → 标记 pending 重跑
+   Case D: checkpoint=completed, directory does not exist
+     → LOST_DATA → mark pending and rerun
 
-   Case E: checkpoint=running, 进程不存在
-     → crash → 按 .manifest 判断（同 B/C）
+   Case E: checkpoint=running, process does not exist
+     → crash → decide from .manifest (same as B/C)
 
-   Case F: 目录存在但 checkpoint 无记录
-     → 防御性补充
+   Case F: directory exists but checkpoint has no entry
+     → add a defensive entry
 
-4. 自动修复 .checkpoint.json
+4. Repair .checkpoint.json automatically
 
-5. 输入变化检测:
+5. Detect input changes:
    for each completed script:
-     if 上游 completed_at > 本脚本 started_at:
-       → 清空目录 → 重置为 pending
+     if upstream completed_at > this script's started_at:
+       → clear the directory → reset to pending
 
-6. 找到第一个 status != "completed" 的脚本 → 恢复起点
+6. Find the first script with status != "completed" → recovery start point
 
-7. 展示恢复报告，用户确认后继续
+7. Show the recovery report and continue after user confirmation
 ```
 
-### 2.3 用户指定起始脚本
+### 2.3 User-Specified Starting Script
 
 ```
 --from 05_alpha_diversity_vegan
 
-1. 确认该脚本在校验点记录中
-2. 检查其 input_from 对应的上游是否 completed
-3. 上游 completed → 从该脚本开始
-4. 上游未完成 → 提示用户并拒绝
+1. Confirm that the script appears in the checkpoint
+2. Check whether the upstream script referenced by input_from is completed
+3. Upstream completed → start from this script
+4. Upstream incomplete → inform the user and refuse
 ```
 
 ---
 
-## 三、执行模式
+## 3. Execution Modes
 
-### 3.1 全部串行
+### 3.1 Fully Serial
 
-所有脚本按文件名顺序依次执行，默认单核。同一 canonical step 内有多个分支脚本时，按顺序逐一执行。
+Execute all scripts sequentially in filename order, using one core by default. When a canonical step has multiple branch scripts, execute each one in order.
 
 ```
 01_quality_control_fastp.sh
@@ -163,183 +163,183 @@ execution-engine 收到 action=execute
 ...
 ```
 
-### 3.2 CPU 核心
+### 3.2 CPU Cores
 
-- 默认 1 核
-- 用户 `--cpu N` 指定后，所有脚本使用该值
-- 写入 paper_meta.yaml，template-generator 生成脚本时使用
+- Default: 1 core
+- After the user specifies `--cpu N`, every script uses that value
+- Write the value to paper_meta.yaml for template-generator to use when generating scripts
 
-### 3.3 分支路径
+### 3.3 Branching Paths
 
-当一个 canonical step 有多个工具（如 differential_abundance 同时有 maaslin2 + deseq2 + ancombc），每个工具产出独立结果到各自的 tool_tag 目录。下游 step 会生成多个分支脚本（`__from_{upstream_tool}`），每个分支使用不同的上游输入。
+When a canonical step has multiple tools (for example, differential_abundance uses maaslin2 + deseq2 + ancombc), each tool writes independent results to its own tool_tag directory. A downstream step generates multiple branch scripts (`__from_{upstream_tool}`), each using a different upstream input.
 
-全部串行，全部分析结果保留，不做结果选择。
+Run every branch serially and retain all analysis results; do not select a single result.
 
 ---
 
-## 四、单脚本执行流程
+## 4. Per-Script Execution Workflow
 
-### 4.1 执行前检查
-
-```
-对每个脚本，执行前:
-  ├─ 检查上游输入文件是否存在 (size > 0)
-  │   - 不存在 → PARAMETER_ERROR，停止
-  ├─ 检查磁盘空间
-  │   - 可用 < 预估大小 × 2 → WARNING，暂停等待用户处理
-  └─ 更新 .checkpoint.json: status=running, started_at=now
-```
-
-### 4.2 逐样本 CLI 工具
+### 4.1 Pre-Execution Checks
 
 ```
-1. 创建 tool_tag 目录
-2. 运行 .sh 脚本
-3. 脚本内部逐样本循环
-   - 每完成一个样本: 更新 .manifest.json（原子写入 .tmp → mv）
-4. 全部完成:
+Before executing each script:
+  ├─ Check whether the upstream input file exists (size > 0)
+  │   - Missing → PARAMETER_ERROR; stop
+  ├─ Check disk space
+  │   - Available < estimated size × 2 → WARNING; pause for the user to resolve it
+  └─ Update .checkpoint.json: status=running, started_at=now
+```
+
+### 4.2 Per-Sample CLI Tools
+
+```
+1. Create the tool_tag directory
+2. Run the .sh script
+3. The script loops through samples
+   - After each sample finishes: update .manifest.json (atomic write through .tmp → mv)
+4. All samples complete:
    → .checkpoint.json: status=completed, samples_completed=N
-   → .manifest.json: 所有样本 completed
+   → .manifest.json: all samples completed
 ```
 
-### 4.3 R/Python 分析工具
+### 4.3 R/Python Analysis Tools
 
 ```
-1. 创建 tool_tag 目录
-2. 运行 .sh 脚本（调用 .R 或 .py）
-3. 完成:
+1. Create the tool_tag directory
+2. Run the .sh script (which invokes an .R or .py file)
+3. Complete:
    → .checkpoint.json: status=completed
-   → 不生成 .manifest.json
+   → Do not generate .manifest.json
 ```
 
-### 4.4 执行后
+### 4.4 After Execution
 
 ```
-成功:
+Success:
   → .checkpoint.json: status=completed, completed_at=now, exit_code=0
-  → 继续下一个脚本
+  → Continue to the next script
 
-失败:
-  → .checkpoint.json: status=failed, 记录错误信息
-  → 错误分类（见第五节）
+Failure:
+  → .checkpoint.json: status=failed; record error details
+  → Classify the error (see Section 5)
 ```
 
 ---
 
-## 五、错误处理与回环
+## 5. Error Handling and Loopback
 
-### 5.1 四类错误
+### 5.1 Four Error Classes
 
-| 类型 | 定义 | 重试 | 处理 |
+| Type | Definition | Retries | Handling |
 |------|------|:--:|------|
-| **RECOVERABLE** | 暂时性错误（网络超时等） | 最多 3 次 | 指数退避重试，最后一次失败 → 通知用户 |
-| **FIXABLE** | 可通过调整参数/资源修复 | 1 次 | 先自动修复 → 重试。修复失败 → 通知用户 |
-| **PARAMETER_ERROR** | 输入/配置错误 | 0 次 | 诊断根因 → 回环到对应子 skill |
-| **FATAL** | 不可恢复的系统级错误 | 0 次 | 保存日志 → 展示给用户 → 等待决策 |
+| **RECOVERABLE** | Transient error (for example, a network timeout) | Up to 3 | Retry with exponential backoff; final failure → notify the user |
+| **FIXABLE** | Can be fixed by adjusting parameters/resources | 1 | Apply an automatic fix first → retry. If the fix fails → notify the user |
+| **PARAMETER_ERROR** | Input/configuration error | 0 | Diagnose the root cause → loop back to the corresponding subskill |
+| **FATAL** | Unrecoverable system-level error | 0 | Save logs → show them to the user → wait for a decision |
 
-### 5.2 错误识别
+### 5.2 Error Identification
 
-通过退出码 + stderr 模式匹配联合识别。优先级：FATAL > PARAMETER_ERROR > FIXABLE > RECOVERABLE。
+Identify errors using the exit code together with stderr pattern matching. Priority: FATAL > PARAMETER_ERROR > FIXABLE > RECOVERABLE.
 
-### 5.3 回环路径
+### 5.3 Loopback Paths
 
-| 根因 | 回环目标 |
+| Root cause | Loopback target |
 |------|---------|
-| 环境缺失/损坏 | env-manager → template-generator → execution-engine |
-| 脚本参数错误 | template-generator → execution-engine |
-| Level 3 决策冲突 | 主 skill 收集新决策 → template-generator → execution-engine |
-| 数据库损坏 | env-manager → execution-engine |
+| Missing/corrupted environment | env-manager → template-generator → execution-engine |
+| Invalid script parameters | template-generator → execution-engine |
+| Level 3 decision conflict | main skill collects a new decision → template-generator → execution-engine |
+| Corrupted database | env-manager → execution-engine |
 
-### 5.4 自动回环边界
+### 5.4 Automatic-Loopback Boundaries
 
-以下情况不自动回环，展示给用户确认：
-- 同一回环路径已执行 2 次仍然失败
-- 回环涉及破坏性操作（如重建环境）
-- FATAL 类型错误
+Do not loop back automatically in the following cases; show the issue to the user for confirmation:
+- The same loopback path has already failed twice
+- The loopback involves a destructive operation (for example, rebuilding an environment)
+- The error is FATAL
 
-### 5.5 一个样本出错就停
+### 5.5 Stop When Any Sample Fails
 
-逐样本工具中任一样本失败 → 立即停止整个脚本，不继续处理后续样本。原因：
-- 如果错误是系统性的，继续跑浪费资源
-- 如果是数据问题，需用户确认后才能决定
+If any sample fails in a per-sample tool → stop the entire script immediately and do not process subsequent samples. Reasons:
+- If the error is systemic, continuing would waste resources
+- If it is a data issue, the user must confirm what to do next
 
 ---
 
-## 六、Checkpoint 管理
+## 6. Checkpoint Management
 
-### 6.1 三文件分工
+### 6.1 Roles of the Three Files
 
-| 文件 | 位置 | 粒度 | 用途 |
+| File | Location | Granularity | Purpose |
 |------|------|:--:|------|
-| `.checkpoint.json` | `06_output/` | 脚本级别 | 全局执行状态、时间戳、进度 |
-| `.manifest.json` | `06_output/{tool_tag}/` | 样本级别 | 逐样本完成状态（仅 CLI 工具） |
-| `.checkpoint.json.tmp` | `06_output/` | — | 原子写入临时文件 |
+| `.checkpoint.json` | `06_output/` | Script level | Global execution state, timestamps, and progress |
+| `.manifest.json` | `06_output/{tool_tag}/` | Sample level | Per-sample completion state (CLI tools only) |
+| `.checkpoint.json.tmp` | `06_output/` | — | Temporary file for atomic writes |
 
-### 6.2 原子写入
+### 6.2 Atomic Writes
 
-所有 JSON 文件写入流程：
+Write every JSON file using this workflow:
 ```
-1. 写入 .xxx.json.tmp
-2. python -m json.tool .xxx.json.tmp 验证格式
+1. Write .xxx.json.tmp
+2. Validate the format with python -m json.tool .xxx.json.tmp
 3. mv .xxx.json.tmp .xxx.json
 ```
 
-### 6.3 输入变化检测
+### 6.3 Input-Change Detection
 
-不计算 hash。比较时间戳：上游 `completed_at` > 本脚本 `started_at` → 上游被重跑 → 本脚本输出失效 → 重跑。
+Do not compute hashes. Compare timestamps: upstream `completed_at` > this script's `started_at` → the upstream script was rerun → this script's output is invalid → rerun it.
 
-### 6.4 恢复时的文件清理
+### 6.4 File Cleanup During Recovery
 
-manifest 中状态为 "running" 的样本输出直接删除（可能有截断/损坏），重新执行样本。
+Delete output files for samples whose manifest status is "running" because they may be truncated or corrupted, then rerun those samples.
 
-## 七、进度监控
+## 7. Progress Monitoring
 
-### 7.1 基于 log 文件
+### 7.1 Based on Log Files
 
-不设绝对时间超时。通过 log 文件更新时间判断进程是否存活：
+Do not set an absolute timeout. Determine whether the process is alive from the log file's modification time:
 
 ```
-- 运行前 10 分钟: 每 1 分钟检查 log 更新时间
-- 10 分钟后: 每 1 小时检查 log 更新时间
+- During the first 10 minutes: check the log modification time every minute
+- After 10 minutes: check the log modification time every hour
 
-检测逻辑:
-  log 正常更新 → 正常，继续等待
-  log 在 2 个周期内无更新 + 进程存活 → 可能卡住，记录检测日志但不中断
-  log 在 6 小时内无更新 + 进程存活 → 警告用户，不自动 kill
-  log 无更新 + 进程不存活 → crash，走恢复流程
+Detection logic:
+  Log updates normally → healthy; continue waiting
+  No log update for two check intervals + process alive → possibly stalled; record a diagnostic log but do not interrupt
+  No log update for 6 hours + process alive → warn the user; do not kill automatically
+  No log update + process not alive → crash; enter the recovery workflow
 ```
 
-### 7.2 特殊工具
+### 7.2 Special Tools
 
-MEGAHIT 组装、大规模比对等工具确实长时间无输出。额外检查 CPU 使用率：
-- 进程存在 + CPU > 0% → 正常运行
-- 进程存在 + CPU = 0% 超过 30 分钟 → 可能卡死
+Tools such as MEGAHIT assembly and large-scale alignment may legitimately produce no output for long periods. Check CPU usage as an additional signal:
+- Process exists + CPU > 0% → running normally
+- Process exists + CPU = 0% for more than 30 minutes → possibly stalled
 
 ---
 
-## 八、中断处理
+## 8. Interruption Handling
 
-### 8.1 正常中断（Ctrl+C）
-
-```
-1. 等待当前子进程完成当前样本
-2. 写入 .manifest.json（更新已完成的样本）
-3. 当前脚本保持 running 状态
-4. 输出中断摘要
-```
-
-### 8.2 异常断开（crash/OOM）
+### 8.1 Normal Interruption (Ctrl+C)
 
 ```
-重新连接后:
-  1. 执行 Step 0 扫描 + 自动修复
-  2. 展示恢复报告
-  3. 用户确认后继续
+1. Wait for the current child process to finish the current sample
+2. Write .manifest.json (update completed samples)
+3. Keep the current script in running state
+4. Output an interruption summary
+```
+
+### 8.2 Abnormal Termination (Crash/OOM)
+
+```
+After reconnecting:
+  1. Run the Step 0 scan + automatic repair
+  2. Show the recovery report
+  3. Continue after the user confirms
 ```
 
 ---
 
-## 九、返回协议
+## 9. Return Protocol
 
 ```json
 {
@@ -370,7 +370,7 @@ MEGAHIT 组装、大规模比对等工具确实长时间无输出。额外检查
 }
 ```
 
-### 错误返回
+### Error Return
 
 ```json
 {
@@ -399,8 +399,8 @@ MEGAHIT 组装、大规模比对等工具确实长时间无输出。额外检查
 
 ---
 
-## 设计规范
+## Design Requirements
 
-- `specs/SUB_SKILL_PROTOCOL.md` — 子 skill 数据协议、workdir schema、返回格式
-- `specs/CHECKPOINT_SPEC.md` — Checkpoint 文件 Schema、恢复逻辑、边界情况
-- `specs/ERROR_HANDLING.md` — 错误分类、重试策略、回环决策
+- `specs/SUB_SKILL_PROTOCOL.md` — subskill data protocol, workdir schema, and return format
+- `specs/CHECKPOINT_SPEC.md` — checkpoint file schema, recovery logic, and edge cases
+- `specs/ERROR_HANDLING.md` — error classification, retry strategy, and loopback decisions

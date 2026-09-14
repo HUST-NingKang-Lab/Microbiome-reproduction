@@ -1,57 +1,57 @@
-# 子 Skill 数据协议
+# Sub-Skill Data Protocol
 
-## 一、整体架构
+## 1. Overall Architecture
 
-主 skill 只做编排，不包含任何具体逻辑。子 skill 分两层：
+The main skill only orchestrates; it contains no concrete implementation logic. Sub-skills are organized into two layers:
 
-**核心 skill（6 个，始终参与主流程）**：
+**Core skills (6; always participate in the main workflow)**:
 
 ```
-microbiome-reproduction/          ← 主 skill（编排者，只读 SKILL.md）
+microbiome-reproduction/          ← Main skill (orchestrator; reads only SKILL.md)
 │
-├── workflow-extractor/           ← 核心 1: 论文深度解读 + workflow 提取 + accession 提取
-├── data-validator/               ← 核心 2: 数据完整性验证 + 五级检查 + 分组提取 + 样本映射
-├── env-manager/                  ← 核心 3: conda 环境检查/创建/验证
-├── template-generator/           ← 核心 4: 生成执行脚本
-├── execution-engine/             ← 核心 5: 逐步执行 + checkpoint
-└── report-analyzer/              ← 核心 6: 生物一致性评判 + 报告生成
+├── workflow-extractor/           ← Core 1: in-depth paper interpretation + workflow extraction + accession extraction
+├── data-validator/               ← Core 2: data-integrity validation + five-level checks + group extraction + sample mapping
+├── env-manager/                  ← Core 3: Conda environment checking/creation/validation
+├── template-generator/           ← Core 4: generate execution scripts
+├── execution-engine/             ← Core 5: stepwise execution + checkpointing
+└── report-analyzer/              ← Core 6: biological-consistency assessment + report generation
 ```
 
-**条件 skill（2 个，特定条件才触发）**：
+**Conditional skills (2; triggered only under specific conditions)**:
 
 ```
-├── data-downloader/              ← 条件: 用户授权下载 FASTQ 数据时触发
-├── paper-audit/                  ← 条件: 用户主动要求审查论文时触发
-└── batch-surveyor/               ← 条件: 用户批量扫描 PDF 目录时触发
+├── data-downloader/              ← Condition: triggered when the user authorizes downloading FASTQ data
+├── paper-audit/                  ← Condition: triggered when the user explicitly requests a paper audit
+└── batch-surveyor/               ← Condition: triggered when the user batch-scans a PDF directory
 ```
 
-## 二、调用协议
+## 2. Invocation Protocol
 
-### 2.1 主 skill → 子 skill（调用方式）
+### 2.1 Main Skill → Sub-Skill (Invocation Method)
 
-主 skill 通过 `Skill` 工具调用子 skill，`args` 字符串格式：
+The main skill invokes a sub-skill through the `Skill` tool. The `args` string has this format:
 
 ```
-workdir=<绝对路径> action=<动作名> [extra_key=extra_value ...]
+workdir=<absolute_path> action=<action_name> [extra_key=extra_value ...]
 ```
 
-**每个子 skill 的 args 规范**：
+**args specification for each sub-skill**:
 
-| 子 skill | args 示例 |
-|----------|----------|
+| Sub-Skill | args Example |
+|-----------|--------------|
 | workflow-extractor | `workdir=/data/projects/paper_xxx action=extract pdf_path=/data/papers/xxx.pdf` |
-| data-validator | `workdir=/data/projects/paper_xxx action=validate` 或 `action=validate_metadata` |
-| env-manager | `workdir=/data/projects/paper_xxx action=check` 或 `action=create` |
+| data-validator | `workdir=/data/projects/paper_xxx action=validate` or `action=validate_metadata` |
+| env-manager | `workdir=/data/projects/paper_xxx action=check` or `action=create` |
 | template-generator | `workdir=/data/projects/paper_xxx action=generate level3_answers=/path/to/answers.yaml` |
-| execution-engine | `workdir=/data/projects/paper_xxx action=execute` 或 `action=resume from_step=04` |
+| execution-engine | `workdir=/data/projects/paper_xxx action=execute` or `action=resume from_step=04` |
 | report-analyzer | `workdir=/data/projects/paper_xxx action=analyze` |
 | data-downloader | `workdir=/data/projects/paper_xxx action=download` |
 | paper-audit | `workdir=/data/projects/paper_xxx action=audit pdf_path=/data/papers/xxx.pdf` |
 | batch-surveyor | `workdir=/data/output pdf_dir=/data/papers action=survey` |
 
-### 2.2 子 skill → 主 skill（返回协议）
+### 2.2 Sub-Skill → Main Skill (Return Protocol)
 
-每个子 skill 完成后返回统一格式的 JSON 字符串：
+After completion, every sub-skill returns a JSON string in the following unified format:
 
 ```json
 {
@@ -66,36 +66,36 @@ workdir=<绝对路径> action=<动作名> [extra_key=extra_value ...]
     "01_interpretation/workflow_graph.md"
   ],
   "warnings": [
-    {"level": "INFO", "message": "使用了默认参数"},
-    {"level": "WARNING", "message": "数据库版本降级"},
-    {"level": "ERROR", "message": "关键步骤失败"}
+    {"level": "INFO", "message": "Default parameters were used"},
+    {"level": "WARNING", "message": "Database version fallback"},
+    {"level": "ERROR", "message": "Critical step failed"}
   ],
   "next_action": "proceed" | "human_decision_required" | "retry" | "abort",
   "blocking_issues": []
 }
 ```
 
-**字段说明**：
+**Field descriptions**:
 
-| 字段 | 必须 | 说明 |
-|------|:----:|------|
-| `skill` | ✅ | 子 skill 名称 |
-| `status` | ✅ | `ok`=成功 / `error`=执行错误 / `blocked`=需要人工介入 |
-| `data_type` | ✅ | 论文数据类型，workflow-extractor 首次确定后其他 skill 透传 |
-| `summary` | ✅ | 子 skill 特定的摘要信息，供主 skill 做编排决策 |
-| `artifacts` | ✅ | 生成的文件列表（相对 workdir 的路径） |
-| `warnings` | ✅ | 警告/错误信息列表 |
-| `next_action` | ✅ | 告诉主 skill 接下来干什么 |
-| `blocking_issues` | ❌ | 仅当 status=blocked 时有值，列出需要人工解决的问题 |
+| Field | Required | Description |
+|-------|:--------:|-------------|
+| `skill` | ✅ | Sub-skill name |
+| `status` | ✅ | `ok`=success / `error`=execution error / `blocked`=human intervention required |
+| `data_type` | ✅ | Paper data type; workflow-extractor determines it initially, and other skills pass it through |
+| `summary` | ✅ | Sub-skill-specific summary information used by the main skill for orchestration decisions |
+| `artifacts` | ✅ | List of generated files (paths relative to workdir) |
+| `warnings` | ✅ | List of warning/error messages |
+| `next_action` | ✅ | Tells the main skill what to do next |
+| `blocking_issues` | ❌ | Present only when status=blocked; lists issues requiring human resolution |
 
-## 三、工作目录结构（所有子 skill 的共享数据空间）
+## 3. Working Directory Structure (Shared Data Space for All Sub-Skills)
 
 ```
 workdir/<paper_name>/
 │
-├── paper_meta.yaml               # workflow-extractor 写入，其他所有子 skill 读取
+├── paper_meta.yaml               # Written by workflow-extractor; read by every other sub-skill
 │
-├── 01_interpretation/            # workflow-extractor 写入
+├── 01_interpretation/            # Written by workflow-extractor
 │   ├── claims.md
 │   ├── workflow_graph.md
 │   ├── step_details.yaml
@@ -103,19 +103,19 @@ workdir/<paper_name>/
 │   ├── methods_completeness.md
 │   └── writing_clarity.tsv
 │
-├── 02_data_check/                # data-validator 写入
+├── 02_data_check/                # Written by data-validator
 │   ├── data_feasibility_report.md
 │   ├── data_status.yaml
 │   ├── sample_mapping.tsv
-│   ├── metadata_raw/             # 下载的元数据文件（CSV/XLSX/XML）
+│   ├── metadata_raw/             # Downloaded metadata files (CSV/XLSX/XML)
 │   └── extracted_labels.tsv
 │
-├── 03_audit_report/              # paper-audit 写入（仅用户触发）
-├── 04_env_check/                 # env-manager 写入
+├── 03_audit_report/              # Written by paper-audit (user-triggered only)
+├── 04_env_check/                 # Written by env-manager
 │   ├── env_requirements.md
 │   └── env_status.yaml
 │
-├── 05_commands/                  # template-generator 写入 (.sh .R .py)
+├── 05_commands/                  # Written by template-generator (.sh .R .py)
 │   ├── 01_quality_control_fastp.sh
 │   ├── 02_host_decontamination_bowtie2.sh
 │   ├── 07_differential_abundance_maaslin2.sh
@@ -123,13 +123,13 @@ workdir/<paper_name>/
 │   ├── 08_machine_learning_siamcat__from_maaslin2.sh
 │   ├── 08_machine_learning_siamcat__from_maaslin2.py
 │   └── ...                       # {step_order}_{step}_{tool_tag}.{ext}
-│                                 # 分支脚本: __from_{upstream_tool}
+│                                 # Branch scripts: __from_{upstream_tool}
 │
-├── 06_output/                    # execution-engine 写入
-│   ├── .checkpoint.json          # 全局执行状态（脚本粒度）
-│   ├── logs/                     # 运行日志
-│   ├── fastp/                    # tool_tag 目录
-│   │   ├── .manifest.json        # 逐样本状态（仅 CLI 工具）
+├── 06_output/                    # Written by execution-engine
+│   ├── .checkpoint.json          # Global execution state (script granularity)
+│   ├── logs/                     # Run logs
+│   ├── fastp/                    # tool_tag directory
+│   │   ├── .manifest.json        # Per-sample state (CLI tools only)
 │   │   └── sample_*_fastp_*.fastq.gz
 │   ├── bowtie2/
 │   ├── metaphlan/
@@ -138,58 +138,58 @@ workdir/<paper_name>/
 │   │   └── diff_abundance_maaslin2.tsv
 │   └── ...
 │
-├── 07_report/                    # report-analyzer 写入
+├── 07_report/                    # Written by report-analyzer
 │   └── reproduction_report.md
 │
-└── human_decisions.yaml          # 主 skill 写入，记录所有 Level 3 人工决策
+└── human_decisions.yaml          # Written by the main skill; records all Level 3 human decisions
 ```
 
-### paper_meta.yaml（全局元数据，workflow-extractor 写入，所有子 skill 读取）
+### paper_meta.yaml (Global Metadata, Written by workflow-extractor and Read by All Sub-Skills)
 
-**严格 Schema — 字段不可增删，值不可偏离规范。**
+**Strict schema — fields may not be added or removed, and values may not deviate from the specification.**
 
 ```yaml
-# ====== 必填字段 ======
-paper_id: "zhao_2022_mdd_multiomics"                     # snake_case，作者_年份_主题
-paper_title: "Gut microbiome alterations in MDD..."       # 完整标题
-data_type: SMG                                           # 必须为: 16S | SMG | multi_omics | metabolomics | other
-host: human                                              # 必须为: human | mouse | rat | other
-sample_count: 180                                        # 整数，或 "24+26" 格式
-sequencing_platform: "Illumina NovaSeq 6000"              # 字符串，未知填 "not_specified"
+# ====== Required fields ======
+paper_id: "zhao_2022_mdd_multiomics"                     # snake_case; author_year_topic
+paper_title: "Gut microbiome alterations in MDD..."       # Full title
+data_type: SMG                                           # Must be: 16S | SMG | multi_omics | metabolomics | other
+host: human                                              # Must be: human | mouse | rat | other
+sample_count: 180                                        # Integer, or "24+26" format
+sequencing_platform: "Illumina NovaSeq 6000"              # String; use "not_specified" if unknown
 paired_end: true                                         # true | false | "not_specified"
 
-# ====== 可选字段（仅在特定情况出现）=====
-status: UNPROCESSABLE | NOT_FEASIBLE                     # UNPROCESSABLE=PDF/TXT 不可读; NOT_FEASIBLE=数据不可获取
-bioproject_accession: "PRJNA123456"                      # BioProject/SRA/GEO/ENA accession，未找到写 "NOT_FOUND"
+# ====== Optional fields (present only in specific cases) ======
+status: UNPROCESSABLE | NOT_FEASIBLE                     # UNPROCESSABLE=PDF/TXT unreadable; NOT_FEASIBLE=data unavailable
+bioproject_accession: "PRJNA123456"                      # BioProject/SRA/GEO/ENA accession; use "NOT_FOUND" if not found
 
-# ====== 步骤列表 ======
+# ====== Step list ======
 canonical_steps:
-  - step_id: quality_control                             # 唯一标识
-    canonical_name: quality_control                      # pool.yaml 中的 canonical name
+  - step_id: quality_control                             # Unique identifier
+    canonical_name: quality_control                      # Canonical name in pool.yaml
     source: EXPLICIT                                     # EXPLICIT | INFERRED | NOT_MENTIONED_OPTIONAL
-    reason: "Trimmomatic v0.39 used for adapter trimming" # 必须包含论文具体内容！禁止泛化模板
+    reason: "Trimmomatic v0.39 used for adapter trimming" # Must include paper-specific content! Generic templates are forbidden
     phase: data_processing                               # data_processing | data_analysis
 ```
 
-**data_type 严格取值**：
+**Strict data_type values**:
 
-| 值 | 含义 | 判定标准 |
-|----|------|---------|
-| `16S` | 16S rRNA 扩增子测序 | 论文描述了 16S 区域（V3-V4/V4）扩增和测序 |
-| `SMG` | 鸟枪法宏基因组 | 论文描述了全基因组/宏基因组测序 |
-| `multi_omics` | 多组学 | 微生物组 + 至少一种其他组学（代谢/蛋白/免疫/MRI） |
-| `metabolomics` | 纯代谢组 | 只有代谢物检测 |
-| `other` | 非标准类型 | MR/遗传学/GWAS/文献综述/纯计算，无微生物组测序数据 |
+| Value | Meaning | Decision Criterion |
+|-------|---------|--------------------|
+| `16S` | 16S rRNA amplicon sequencing | The paper describes amplification and sequencing of a 16S region (V3-V4/V4) |
+| `SMG` | Shotgun metagenomics | The paper describes whole-genome/metagenomic sequencing |
+| `multi_omics` | Multi-omics | Microbiome + at least one other omics type (metabolomics/proteomics/immune profiling/MRI) |
+| `metabolomics` | Metabolomics only | Only metabolites were measured |
+| `other` | Nonstandard type | MR/genetics/GWAS/literature review/purely computational; no microbiome sequencing data |
 
-**host 严格取值**: `human` | `mouse` | `rat` | `other`
+**Strict host values**: `human` | `mouse` | `rat` | `other`
 
-**reason 字段要求**：必须包含论文具体内容（工具名、版本、方法上下文），禁止使用泛化模板如 "Raw sequencing data requires quality filtering"。
+**reason field requirement**: Must include paper-specific content (tool name, version, method context); generic templates such as "Raw sequencing data requires quality filtering" are forbidden.
 
-**INFERRED 步骤的 reason 格式**：说明推断依据，如 "Human gut metagenomics requires host DNA removal — paper did not describe this step"
+**reason format for INFERRED steps**: State the basis for inference, such as "Human gut metagenomics requires host DNA removal — paper did not describe this step"
 
-**NOT_MENTIONED_OPTIONAL 步骤**：额外需要 `action: skip` 字段。
+**NOT_MENTIONED_OPTIONAL steps**: Also require an `action: skip` field.
 
-## 四、子 Skill 间依赖关系（允许回环）
+## 4. Dependencies Between Sub-Skills (Loopbacks Allowed)
 
 ```
                     ┌──────────────────────────────────────────┐
@@ -198,26 +198,26 @@ canonical_steps:
 workflow-extractor ──→ env-manager ──→ template-generator ──→ execution-engine ──→ report-analyzer
        │                    │                 │                      │                    │
        │                    │                 │                      │                    │
-       └──── 任意子 skill 返回 status=blocked 时 ──→ 主 skill 暂停，等待人工处理 ──→ 重新调用该子 skill
+       └──── Any sub-skill returns status=blocked ──→ main skill pauses, waits for human handling ──→ invokes the same sub-skill again
                                                                                           │
-       ┌──── 任意子 skill 返回 status=error 时 ────→ 主 skill 检查 blocking_issues ──→ 重试/修复/跳过
+       ┌──── Any sub-skill returns status=error ────→ main skill checks blocking_issues ──→ retry/repair/skip
        │
-       └──── execution-engine 可以跳回 env-manager（如发现环境缺失）或 template-generator（如需要重新生成脚本）
+       └──── execution-engine can loop back to env-manager (e.g., environment missing) or template-generator (e.g., scripts must be regenerated)
 ```
 
-### 回环场景
+### Loopback Scenarios
 
-| 场景 | 触发条件 | 回环路径 |
-|------|---------|---------|
-| **环境缺失** | execution-engine 执行时发现某工具未安装 | execution-engine → env-manager → template-generator → execution-engine |
-| **参数需要调整** | execution-engine 运行失败，用户决定改参数 | execution-engine → template-generator → execution-engine |
-| **人工决策后继续** | 任意子 skill 返回 blocked | 当前子 skill → 主 skill 收集答案 → 同一子 skill 继续 |
-| **从中间步恢复** | 用户指定 `--from step_05` | 主 skill 直接跳转到 execution-engine，传入 `from_step=05` |
-| **完全重跑** | 用户要求重新开始 | 主 skill 可选清空 workdir，从 workflow-extractor 重新开始 |
+| Scenario | Trigger | Loopback Path |
+|----------|---------|---------------|
+| **Missing environment** | execution-engine finds that a tool is not installed during execution | execution-engine → env-manager → template-generator → execution-engine |
+| **Parameter adjustment needed** | execution-engine fails and the user decides to change parameters | execution-engine → template-generator → execution-engine |
+| **Continue after human decision** | Any sub-skill returns blocked | Current sub-skill → main skill collects answers → same sub-skill continues |
+| **Resume from an intermediate step** | User specifies `--from step_05` | Main skill jumps directly to execution-engine and passes `from_step=05` |
+| **Complete rerun** | User requests a fresh start | Main skill may clear workdir and restart from workflow-extractor |
 
-## 五、每个子 skill 的 summary 规范
+## 5. summary Specification for Each Sub-Skill
 
-### workflow-extractor → 返回
+### workflow-extractor → Return
 
 ```json
 {
@@ -239,23 +239,23 @@ workflow-extractor ──→ env-manager ──→ template-generator ──→ 
 }
 ```
 
-### workflow-extractor 的步骤推断逻辑
+### Step-Inference Logic of workflow-extractor
 
-步骤推断由 **AI 全权主导**，根据论文的样本类型、实验设计、数据来源和核心 claims 灵活判断。不依赖硬编码规则表。
+Step inference is **fully AI-directed** and flexibly considers the paper's sample type, experimental design, data source, and core claims. It does not depend on a hard-coded rules table.
 
-四类步骤来源判定：
+Four step-source classifications:
 
-| 来源 | 含义 | 判定依据 |
-|------|------|---------|
-| **EXPLICIT** | 论文明确写了 | 论文 Methods 中有对应描述 |
-| **INFERRED** | 论文没写，但数据处理逻辑强制要求 | AI 根据样本类型/宿主/实验设计/claims 推断 |
-| **NOT_MENTIONED_OPTIONAL** | 论文没写，也非必须 | AI 判断既非 EXPLICIT 也非必须 |
+| Source | Meaning | Decision Basis |
+|--------|---------|----------------|
+| **EXPLICIT** | Explicitly stated in the paper | The paper's Methods contain a corresponding description |
+| **INFERRED** | Not stated in the paper, but required by the data-processing logic | AI infers from sample type/host/experimental design/claims |
+| **NOT_MENTIONED_OPTIONAL** | Not stated in the paper and not required | AI determines that the step is neither EXPLICIT nor required |
 
-AI 推断时考虑的维度：样本类型（粪便/皮肤/口腔/血液/组织/土壤/海洋）、宿主类型、数据类型（16S/SMG/multi_omics）、实验设计（case-control/longitudinal/cross-sectional）、核心 claims。
+Dimensions considered by AI inference: sample type (feces/skin/oral/blood/tissue/soil/marine), host type, data type (16S/SMG/multi_omics), experimental design (case-control/longitudinal/cross-sectional), and core claims.
 
-推断步骤的参数全部使用默认值（Level 2）。详细逻辑见 `workflow-extractor/SKILL.md` 第六节。
+Parameters for inferred steps all use default values (Level 2). See Section 6 of `workflow-extractor/SKILL.md` for detailed logic.
 
-### env-manager → 返回
+### env-manager → Return
 
 ```json
 {
@@ -276,7 +276,7 @@ AI 推断时考虑的维度：样本类型（粪便/皮肤/口腔/血液/组织/
 }
 ```
 
-### template-generator → 返回
+### template-generator → Return
 
 ```json
 {
@@ -293,7 +293,7 @@ AI 推断时考虑的维度：样本类型（粪便/皮肤/口腔/血液/组织/
 }
 ```
 
-### execution-engine → 返回
+### execution-engine → Return
 
 ```json
 {
@@ -307,7 +307,7 @@ AI 推断时考虑的维度：样本类型（粪便/皮肤/口腔/血液/组织/
 }
 ```
 
-### report-analyzer → 返回
+### report-analyzer → Return
 
 ```json
 {
@@ -328,39 +328,39 @@ AI 推断时考虑的维度：样本类型（粪便/皮肤/口腔/血液/组织/
 }
 ```
 
-## 六、主 skill 的编排决策树
+## 6. Main-Skill Orchestration Decision Tree
 
 ```
-主 skill 收到子 skill 返回值后:
+After the main skill receives a sub-skill return value:
 
 if status == "ok" and next_action == "proceed":
-    → 调用下一个子 skill（线性推进）
+    → Invoke the next sub-skill (linear progression)
 
 elif status == "blocked":
-    → 展示 blocking_issues 给用户
-    → 收集用户回答
-    → 写入 human_decisions.yaml
-    → 重新调用同一个子 skill，传入 action=continue
+    → Show blocking_issues to the user
+    → Collect the user's answers
+    → Write to human_decisions.yaml
+    → Invoke the same sub-skill again, passing action=continue
 
 elif status == "error":
-    → 检查 warnings 中的 ERROR 级别信息
-    → 根据错误类型自动决策:
-        - RECOVERABLE → 重试（最多 3 次）
-        - FIXABLE → 展示修复建议给用户
-        - PARAMETER_ERROR → 回退到 template-generator 改参数
-        - FATAL → 询问用户是否跳过/中止
+    → Inspect ERROR-level messages in warnings
+    → Decide automatically based on the error type:
+        - RECOVERABLE → retry (up to 3 times)
+        - FIXABLE → show the proposed fix to the user
+        - PARAMETER_ERROR → return to template-generator and change the parameters
+        - FATAL → ask the user whether to skip/abort
 
 elif next_action == "retry":
-    → 重新调用同一个子 skill（使用相同参数）
+    → Invoke the same sub-skill again (using the same arguments)
 ```
 
-## 七、数据来源声明
+## 7. Data-Source Declaration
 
-本 skill 体系**不负责原始数据的获取和准备**。默认使用者在执行前已经：
+This skill system **is not responsible for acquiring or preparing raw data**. By default, before execution the user has already:
 
-- 下载好所有原始 FASTQ 文件（或从 NCBI SRA/EBI ENA 获取）
-- 将原始数据放在约定的 `raw_data/` 目录下
-- 知晓数据的样本分组信息（case/control 等）
-- 具备访问公共数据库的网络条件
+- Downloaded all raw FASTQ files (or obtained them from NCBI SRA/EBI ENA)
+- Placed the raw data in the agreed `raw_data/` directory
+- Identified sample-group information (case/control, etc.)
+- Obtained network access to public databases
 
-`env-manager` 仅负责工具和参考数据库（如 SILVA、MetaPhlAn marker DB）的下载，不负责原始测序数据。
+`env-manager` is responsible only for downloading tools and reference databases (such as SILVA and the MetaPhlAn marker DB), not raw sequencing data.

@@ -1,37 +1,42 @@
+---
+name: microbiome-reproduction
+description: Reproduce, inspect, audit, or batch-survey microbiome research papers from PDF and optional supplementary files, raw FASTQ data, and sample metadata. Use when Codex needs to extract a 16S, shotgun metagenomics, metabolomics, or multi-omics workflow; assess data and metadata availability; prepare Conda environments and reference databases; generate and run reproducible analysis scripts; compare outputs with published biological claims; resume an interrupted reproduction; or critically audit microbiome methods, figures, and source data.
+---
+
 # Microbiome Paper Reproduction System
 
-## 角色定位
+## Role
 
-本 skill 是**纯编排者**。不包含任何具体逻辑。唯一职责是：
+This skill is a **pure orchestrator**. It contains no implementation logic. Its sole responsibilities are to:
 
-1. **初始化会话** — 收集用户输入，验证路径，记录运行历史
-2. 按正确的顺序调用子 skill
-3. 处理子 skill 的返回值
-4. 在需要人工决策时暂停并收集答案
-5. 在出错时判断回环路径
+1. **Initialize the session** — collect user input, validate paths, and record run history
+2. Invoke subskills in the correct order
+3. Process subskill return values
+4. Pause and collect answers when human decisions are required
+5. Determine the loopback path when errors occur
 
 ---
 
-## 一、初始化
+## 1. Initialization
 
-### 1.0 action 分流
+### 1.0 Route by `action`
 
 ```
-启动时首先检查 action 参数:
+First check the `action` parameter at startup:
 
-  action=reproduce (默认):
-    → 进入 1.1 交互初始化（收集 pdf_path, workdir, raw_data_path, metadata_path 等）
-    → 正常推进复现流水线
+  action=reproduce (default):
+    → Enter the interactive initialization in 1.1 (collect pdf_path, workdir, raw_data_path, metadata_path, etc.)
+    → Proceed through the reproduction pipeline normally
 
   action=batch_survey:
-    → 跳过 1.1-1.5 全部交互步骤
-    → 不询问 raw_data_path / metadata_path / cpu / 执行模式
-    → 读取 pdf_dir + workdir 参数，执行下方「批量审查模式」流程
+    → Skip all interactive steps in 1.1–1.5
+    → Do not ask for raw_data_path / metadata_path / cpu / execution mode
+    → Read the pdf_dir + workdir parameters and execute the "Batch Survey Mode" workflow below
 ```
 
-### 1.1 确认使用 + 收集输入
+### 1.1 Confirm Use + Collect Input
 
-首次被唤醒时（action=reproduce），向用户展示以下信息并收集必需输入：
+When first invoked (`action=reproduce`), show the following information and collect the required input:
 
 ```
 ╔══════════════════════════════════════════════╗
@@ -86,42 +91,42 @@ Example:
   cpu=4
 ```
 
-### 1.2 输入验证
+### 1.2 Input Validation
 
 ```
-1. 检查 pdf_path 文件是否存在且可读:
-   - 文件名可能包含 Unicode 字符（如智能引号 ''、破折号 —）
-   - 如果路径匹配失败，尝试 glob 通配符匹配
-   - 如仍失败，提示用户检查文件名或重命名
-2. 检查 workdir 路径:
-   - 不存在 → 创建
-   - 存在但不为空 → 提示用户是否继续（可能是恢复场景）
-   - 存在且为空 → 正常
-3. 检查 raw_data_path (如果提供):
-   - 目录是否存在
-   - 目录下是否有 .fastq 或 .fastq.gz 文件
-   - 统计基本文件数量
-   - 如果未提供 → 标记为 null，data-validator 会搜索 FASTQ
-4. 检查 metadata_path (如果提供):
-   - 文件是否存在且可读
-   - 是否为 TSV 或 CSV 格式
-   - 确认包含 sample_id 列和至少一个分组相关列（如 group/diagnosis/condition）
-   - 如果未提供 → 标记为 null，data-validator 会搜索 metadata
-5. 判定 data-validator 触发模式:
-   raw_data_path ✓ + metadata_path ✓ → data-validator 验证已有 metadata，跳过 data-downloader
-   raw_data_path ✓ + metadata_path ✗ → data-validator 只找 metadata（不含 FASTQ）
-   raw_data_path ✗ + metadata_path ✓ → data-validator 找 FASTQ + 验证 metadata
-   raw_data_path ✗ + metadata_path ✗ → data-validator 全找
-6. cpu 默认 1，用户可覆盖
-7. dry_run 默认 false。如果为 true:
-   → pipeline 在 template-generator 完成后暂停
-   → 用户审阅 05_commands/ 下的所有脚本
-   → 确认后继续 execution-engine，或回环到之前的 skill 修改
+1. Check that the `pdf_path` file exists and is readable:
+   - The filename may contain Unicode characters (such as smart quotes '' or an em dash —)
+   - If exact path matching fails, try glob wildcard matching
+   - If that still fails, ask the user to check or rename the file
+2. Check the `workdir` path:
+   - Does not exist → create it
+   - Exists but is not empty → ask whether to continue (this may be a recovery scenario)
+   - Exists and is empty → proceed normally
+3. Check `raw_data_path` (if provided):
+   - Confirm that the directory exists
+   - Confirm that it contains `.fastq` or `.fastq.gz` files
+   - Count the files at a basic level
+   - If omitted → set it to null; data-validator will search for FASTQ
+4. Check `metadata_path` (if provided):
+   - Confirm that the file exists and is readable
+   - Confirm that it is TSV or CSV
+   - Confirm that it contains a `sample_id` column and at least one grouping-related column (such as group/diagnosis/condition)
+   - If omitted → set it to null; data-validator will search for metadata
+5. Determine the data-validator trigger mode:
+   raw_data_path ✓ + metadata_path ✓ → data-validator validates the existing metadata; skip data-downloader
+   raw_data_path ✓ + metadata_path ✗ → data-validator searches only for metadata (not FASTQ)
+   raw_data_path ✗ + metadata_path ✓ → data-validator searches for FASTQ + validates metadata
+   raw_data_path ✗ + metadata_path ✗ → data-validator searches for everything
+6. `cpu` defaults to 1; the user may override it
+7. `dry_run` defaults to false. If true:
+   → Pause the pipeline after template-generator completes
+   → The user reviews all scripts under `05_commands/`
+   → After confirmation, continue to execution-engine, or loop back to modify an earlier skill
 ```
 
-### 1.3 写入 session.yaml
+### 1.3 Write `session.yaml`
 
-验证通过后，在 workdir 根写入本次运行的记录：
+After validation succeeds, write a record of this run to the root of `workdir`:
 
 ```yaml
 session_id: "paper_20260527_153000"
@@ -139,9 +144,9 @@ current_skill: null
 skills_completed: []
 ```
 
-### 1.4 更新全局历史
+### 1.4 Update Global History
 
-追加一条记录到 `~/.claude/skills/microbiome-reproduction/history.yaml`：
+Append one record to `~/.claude/skills/microbiome-reproduction/history.yaml`:
 
 ```yaml
 sessions:
@@ -152,146 +157,147 @@ sessions:
     status: "in_progress"
 ```
 
-如果该文件不存在则创建。
+Create the file if it does not exist.
 
-### 1.5 恢复场景检测
+### 1.5 Detect Recovery Scenarios
 
 ```
-如果用户指定的 workdir 已存在且包含 session.yaml:
-  → 读取 session.yaml
-  → 检查 status:
-      - "completed" → 询问用户是否重新运行
-      - "in_progress" → 检测中断点，询问是否恢复
-      - "failed" → 检测失败点，询问是否重试
-  → 如果恢复: 跳过已完成的子 skill，从 last_completed_skill 的下一个开始
+If the user-specified workdir already exists and contains session.yaml:
+  → Read session.yaml
+  → Check status:
+      - "completed" → ask whether the user wants to rerun
+      - "in_progress" → detect the interruption point and ask whether to resume
+      - "failed" → detect the failure point and ask whether to retry
+  → If resuming: skip completed subskills and start with the skill after last_completed_skill
 ```
 
-完成初始化后，更新 session.yaml 的 status 为 `"running"`，开始线性主流程。
+After initialization, update `status` in session.yaml to `"running"` and begin the linear main workflow.
 
 ---
 
-所有具体逻辑由 9 个子 skill 实现（7 核心 + 2 条件）：
+All implementation logic is provided by nine subskills (seven core + two conditional):
 
-| 子 skill | 职责 | AI 角色 | 触发 |
-|----------|------|---------|:----:|
-| `workflow-extractor` | 论文深度解读 + canonical workflow 提取 + biological claims | AI 全权主导，不省 token | 自动 |
-| `data-validator` | 全网搜索数据完整性 + 五级深度检查 + 元数据内容验证 | AI 搜索各数据源，实际下载元数据文件，提取分组标签 | 自动 |
-| `paper-audit` | 论文批判性审查（思路创新性 + 干实验方法 + 湿实验图片） | AI 多模态审图 + WebSearch 深度对比 | 用户触发 |
-| `data-downloader` | 自动下载 FASTQ + 补充材料（仅用户授权） | AI 执行下载、断点续传、校验、进度报告 | 用户授权 |
-| `env-manager` | conda 环境检查/创建/验证 + 数据库下载管理 | AI 处理异常（安装失败、URL 查找、版本降级） | 自动 |
-| `template-generator` | 生成执行脚本 (.sh .R .py) | AI 根据 command_hints + 自身知识生成命令 | 自动 |
-| `execution-engine` | 逐步执行 + checkpoint + 中断恢复 + 分支调度 | AI 处理错误诊断和回环 | 自动 |
-| `report-analyzer` | 逐条验证 claims + 多分支对比 + 生成复现报告 | AI 判定一致性 | 自动 |
-| `batch-surveyor` | 批量扫描 PDF 目录，聚合复现难度评估为 TSV | 5 篇并发调用 workflow-extractor，全自动 | 用户触发 |
-
----
-
-## 核心原则
-
-1. **Biological Reproducibility ≠ Numerical Identity** — 版本/数据库差异导致的偏差是预期内的
-2. **AI 全权主导** — AI 是每一步的决策者，不是脚本执行器
-3. **conda env list 是工具可用性的唯一真相来源** — 不维护独立注册表
-4. **所有文件路径通过 workdir 约定结构交换** — 子 skill 间不直接通信
-5. **Level 3 决策 ≤ 5 个** — 超过标记 TIER_C，Q6+ 自动使用 AI 建议
-6. **回环由主 skill 自主判断** — 不每次问用户，仅关键决策和 2 次失败后询问
-7. **数据来源由使用者准备** — 本 skill 体系不负责原始数据的获取
+| Subskill | Responsibility | AI Role | Trigger |
+|----------|----------------|---------|:------:|
+| `workflow-extractor` | Deep paper interpretation + canonical workflow extraction + biological claims | Fully AI-led; do not conserve tokens | Automatic |
+| `data-validator` | Web-wide data-completeness search + five-level in-depth checks + metadata content validation | AI searches multiple data sources, downloads metadata files, and extracts group labels | Automatic |
+| `paper-audit` | Critical paper audit (conceptual novelty + computational methods + wet-lab experiment images) | AI multimodal figure review + in-depth WebSearch comparison | User-triggered |
+| `data-downloader` | Automatically download FASTQ + supplementary materials (only with user authorization) | AI performs downloads, resumption, validation, and progress reporting | User-authorized |
+| `env-manager` | Check/create/validate Conda environments + manage database downloads | AI handles exceptions (installation failures, URL discovery, version downgrades) | Automatic |
+| `template-generator` | Generate executable scripts (.sh .R .py) | AI generates commands from command_hints + its own knowledge | Automatic |
+| `execution-engine` | Stepwise execution + checkpoints + interruption recovery + branch scheduling | AI handles error diagnosis and loopbacks | Automatic |
+| `report-analyzer` | Validate claims one by one + compare multiple branches + generate a reproduction report | AI determines consistency | Automatic |
+| `batch-surveyor` | Scan a PDF directory in bulk and aggregate reproduction-difficulty assessments into TSV | Invoke workflow-extractor concurrently for five papers; fully automatic | User-triggered |
 
 ---
 
-## 工作流
+## Core Principles
 
-### 线性主流程
+1. **Biological Reproducibility ≠ Numerical Identity** — deviations caused by version/database differences are expected
+2. **AI has full control** — AI is the decision-maker at every step, not merely a script executor
+3. **`conda env list` is the single source of truth for tool availability** — do not maintain a separate registry
+4. **Exchange all file paths through the conventional `workdir` structure** — subskills do not communicate directly
+5. **No more than five Level 3 decisions** — mark any excess as TIER_C; Q6+ automatically use the AI recommendation
+6. **The main skill determines loopbacks autonomously** — do not ask the user every time; ask only for critical decisions and after two failures
+7. **The user prepares the data source** — this skill system is not responsible for obtaining raw data
+
+---
+
+## Workflow
+
+### Linear Main Workflow
 
 ```
 workflow-extractor  →  data-validator     →  [data-downloader]  →  env-manager  →  template-generator  →  execution-engine  →  report-analyzer
-       │               (if raw_data_path            │ (仅用户授权下载)     │                  │                      │                    │
+       │               (if raw_data_path            │ (download only with │                  │                      │                    │
        │                OR metadata_path             │                     │                  │                      │                    │
        │                not provided)                │                     │                  │                      │                    │
        ▼                    │                      │                     ▼                  ▼                      ▼                    ▼
   01_interpretation/   02_data_check/              │               04_env_check/     05_commands/           06_output/           07_report/
        │                    │                      │
-       │              FEASIBLE?           用户说"下载"?
-       │              ├─ yes → 询问下载      ├─ yes → data-downloader
-       │              └─ PARTIAL → 询问用户  └─ no → 等用户提供本地路径
-       │              └─ NOT_FEASIBLE → 直接 report-analyzer
+       │              FEASIBLE?           Did the user say "download"?
+       │              ├─ yes → ask about     ├─ yes → data-downloader
+       │              │         download     └─ no → wait for a local path
+       │              ├─ PARTIAL → ask user
+       │              └─ NOT_FEASIBLE → go directly to report-analyzer
        │
-       │     data-validator 触发模式:
-       │       raw_data ✓ + metadata ✓ → 跳过
-       │       raw_data ✓ + metadata ✗ → 只找 metadata
-       │       raw_data ✗ + metadata ✓ → 找 FASTQ
-       │       raw_data ✗ + metadata ✗ → 全找
+       │     data-validator trigger modes:
+       │       raw_data ✓ + metadata ✓ → skip
+       │       raw_data ✓ + metadata ✗ → search only for metadata
+       │       raw_data ✗ + metadata ✓ → search for FASTQ
+       │       raw_data ✗ + metadata ✗ → search for everything
        │
-       └──→ [paper-audit]  ← 用户说"审阅"才触发（独立并行，不参与复现流水线）
+       └──→ [paper-audit]  ← trigger only when the user says "audit" (independent parallel task, not part of the reproduction pipeline)
                │
                ▼
          03_audit_report/
 ```
 
-**关键分支**：
-- data-validator 判定 FEASIBLE → 给用户两个选项：自动下载 或 提供本地路径
-- data-downloader 非自动触发，用户必须明确说"下载"
-- data-validator 始终运行（即使用户提供了数据）——至少要验证 metadata 分组标签和样本列表
-- 仅 data-downloader 在用户已提供 FASTQ 时跳过
+**Key branches**:
+- When data-validator determines FEASIBLE → give the user two options: automatic download or provide a local path
+- data-downloader is not triggered automatically; the user must explicitly say "download"
+- data-validator always runs (even if the user provided data) — at minimum, it must validate metadata group labels and the sample list
+- Only data-downloader is skipped when the user has already provided FASTQ
 
-### 回环路径
-
-```
-execution-engine 错误 → 主 skill 自主判断:
-
-  PARAMETER_ERROR (上游文件缺失)  → execution-engine (rescan)
-  PARAMETER_ERROR (参数生成错误)  → template-generator
-  FIXABLE (环境缺包/库)           → env-manager → template-generator → execution-engine
-  FATAL (工具 segfault)           → env-manager (重建环境) → execution-engine
-  FATAL (数据库损坏)              → env-manager (重下数据库) → execution-engine
-
-  任意子 skill 返回 blocked       → 主 skill 暂停，收集人工决策 → 重新调用同一子 skill
-  任意子 skill 返回 error         → 主 skill 检查 blocking_issues → 重试 / 修复 / 跳过
-
-同一回环路径执行 2 次仍失败 → 停止并询问用户
-```
-
-### Level 3 决策注入
+### Loopback Paths
 
 ```
-workflow-extractor 产出 level3_queue.md
-  → 主 skill 一次性展示全部问题（≤5 个，最多 TIER_B）
-  → 用户回答（支持 "accept all" / "Q1=b, Q2=0.15" / "explain Q3" 格式）
-  → 写入 human_decisions.yaml
-  → template-generator 读取 human_decisions.yaml 生成脚本
-  → report-analyzer 记录所有决策日志
+execution-engine error → main skill decides autonomously:
+
+  PARAMETER_ERROR (missing upstream file)       → execution-engine (rescan)
+  PARAMETER_ERROR (incorrect generated parameter) → template-generator
+  FIXABLE (missing environment package/library) → env-manager → template-generator → execution-engine
+  FATAL (tool segfault)                         → env-manager (rebuild environment) → execution-engine
+  FATAL (corrupted database)                    → env-manager (redownload database) → execution-engine
+
+  Any subskill returns blocked → main skill pauses and collects a human decision → invoke the same subskill again
+  Any subskill returns error   → main skill checks blocking_issues → retry / repair / skip
+
+The same loopback path still fails after two attempts → stop and ask the user
+```
+
+### Level 3 Decision Injection
+
+```
+workflow-extractor produces level3_queue.md
+  → The main skill presents all questions at once (≤5, up to TIER_B)
+  → The user answers (supports "accept all" / "Q1=b, Q2=0.15" / "explain Q3" formats)
+  → Write to human_decisions.yaml
+  → template-generator reads human_decisions.yaml and generates scripts
+  → report-analyzer records the complete decision log
 ```
 
 ---
 
-## 批量审查模式 (action=batch_survey)
+## Batch Survey Mode (`action=batch_survey`)
 
-### 入口
+### Entry Point
 
-用户使用 `/microbiome-reproduction action=batch_survey pdf_dir=... workdir=...` 启动。
+The user starts it with `/microbiome-reproduction action=batch_survey pdf_dir=... workdir=...`.
 
-### 与 reproduce 模式的区别
+### Differences from `reproduce` Mode
 
 | | reproduce | batch_survey |
 |------|-----------|-------------|
-| 初始化弹窗 | 收集 pdf_path, raw_data_path, metadata_path, cpu | **全部跳过**（默认 null） |
-| workflow-extractor | action=extract（交互式） | action=extract_auto（静默） |
-| Level 3 决策 | 弹窗询问用户 | AI 自选，记录为 AUTO_RESOLVED |
-| 补充材料 | 提示用户提供 | 标记 SUPPLEMENTARY_UNAVAILABLE |
-| 后续 pipeline | data-validator → env-manager → ... → report-analyzer | **不执行** |
-| 输出 | 07_report/ | batch_survey_results.tsv |
-| 并发 | 单篇 | 自推进，自然维持 5 并发 |
-| 上下文 | 共享（贯穿全文） | 每篇独立 Agent，完成即销毁 |
+| Initialization dialog | Collect pdf_path, raw_data_path, metadata_path, cpu | **Skip all** (default null) |
+| workflow-extractor | action=extract (interactive) | action=extract_auto (silent) |
+| Level 3 decisions | Ask the user in a dialog | AI selects automatically; record as AUTO_RESOLVED |
+| Supplementary materials | Ask the user to provide them | Mark SUPPLEMENTARY_UNAVAILABLE |
+| Downstream pipeline | data-validator → env-manager → ... → report-analyzer | **Do not execute** |
+| Output | 07_report/ | batch_survey_results.tsv |
+| Concurrency | One paper | Self-advancing; naturally maintains five concurrent agents |
+| Context | Shared throughout the full paper | Independent Agent per paper; destroy on completion |
 
-### 执行流程
+### Execution Flow
 
 ```
-1. 跳过 1.1-1.5 全部初始化交互
-2. 读取 pdf_dir + workdir
-3. 检查 batch_checkpoint.json → 恢复断点
-4. 扫描 pdf_dir，过滤 .pdf，解析文件名（Journal__Title__PMCID）
-5. 创建临时目录: mkdir -p /tmp/batch_ocr
+1. Skip all initialization interactions in 1.1–1.5
+2. Read pdf_dir + workdir
+3. Check batch_checkpoint.json → resume from the checkpoint
+4. Scan pdf_dir, filter for .pdf files, and parse filenames (Journal__Title__PMCID)
+5. Create a temporary directory: mkdir -p /tmp/batch_ocr
 
-6. OCR 预取（主 skill 上下文，用 Bash，10 篇并行）:
+6. OCR prefetch (in the main skill context, using Bash, ten papers in parallel):
 
    ocr_one() {
      local pdf="$1" pid="$2"
@@ -308,110 +314,110 @@ workflow-extractor 产出 level3_queue.md
        echo "$TEXT" > /tmp/batch_ocr/$pid.txt
      fi
      [ -s /tmp/batch_ocr/$pid.txt ] || echo "OCR_FAILED" > /tmp/batch_ocr/$pid.txt
-     # 非研究文章检测（扫描前 500 行）:
+     # Detect non-research articles (scan the first 500 lines):
      local h=$(head -500 /tmp/batch_ocr/$pid.txt)
      if echo "$h" | grep -qiE "(Review Article|Narrative Review|Systematic Review|literature review|Mini.?Review|Review Paper|this review|Educational Case|Case Report|Clinical Case Study)"; then
        echo "NON_RESEARCH" > /tmp/batch_ocr/${pid}_type
      fi
    }
 
-   每次 OCR 预取 50 篇，10 篇一组并行。标记 NON_RESEARCH 的直接写 TSV 跳过，不进入 Agent。
+   Prefetch OCR for 50 papers at a time, in parallel groups of ten. Write papers marked NON_RESEARCH directly to the TSV and skip them; do not send them to an Agent.
 
-7. 自推进 Agent 循环（完全自动化，不弹窗，不等用户确认）:
+7. Self-advancing Agent loop (fully automated; no dialogs and no waiting for user confirmation):
 
-   核心原则: 不等待。启动 Agent 后立即进入下一轮，无论它是否完成。
-   Agent 在后台异步运行，完成后通过通知返回结果。
+   Core principle: do not wait. Start the next iteration immediately after launching an Agent, regardless of whether it has finished.
+   Agents run asynchronously in the background and return results through notifications when complete.
 
-   启动阶段（快速填满 5 并发）:
-     每轮对话: 从队列取一篇 → 启动 1 Agent（async 后台）
-     连续 5 轮，不等待前序 Agent 是否完成
-     → 5 个 Agent 在后台真正并发运行
+   Launch phase (quickly fill all five concurrent slots):
+     Each conversation turn: take one paper from the queue → launch one Agent (asynchronous background task)
+     Repeat for five consecutive turns without waiting for earlier Agents to finish
+     → Five Agents genuinely run concurrently in the background
 
-   稳态维持（完成一个，立即补一个）:
-     每收到 Agent 完成通知:
-       1. 解析 JSON → 追加 TSV 一行 → 更新 checkpoint → rm 临时文件
-       2. 从队列取下一篇 → 启动新 Agent（填补空位）
-     队列 < 20 且还有未 OCR PDF → OCR 预取补充
+   Steady-state maintenance (replace each completed Agent immediately):
+     Whenever an Agent completion notification arrives:
+       1. Parse JSON → append one TSV row → update checkpoint → remove temporary files
+       2. Take the next paper from the queue → launch a new Agent (fill the open slot)
+     If the queue has < 20 items and PDFs remain without OCR → replenish via OCR prefetch
 
-   收尾: 队列空 + 全部 Agent 完成 → 输出统计 → 结束
+   Finalization: queue empty + all Agents complete → output statistics → finish
 ```
 
-### Agent 启动规范（强制）
+### Agent Launch Requirements (Mandatory)
 
-**Agent 是唯一允许的并发执行方式。严禁使用任何其他方法启动分析任务。**
+**Agents are the only permitted mechanism for concurrent execution. Never use any other method to launch analysis tasks.**
 
-#### Agent 工具参数
+#### Agent Tool Parameters
 
-每个分析 Agent 必须使用以下参数调用 `Agent` 工具：
+Every analysis Agent must call the `Agent` tool with the following parameters:
 
 ```
 subagent_type: "general-purpose"
 run_in_background: true
 ```
 
-不允许设置 `isolation` 参数（不使用 git worktree 隔离模式）。
+Do not set the `isolation` parameter (do not use git worktree isolation mode).
 
-#### 禁止的方法（会导致错误）
+#### Prohibited Methods (They Cause Errors)
 
-以下方法**绝对禁止**用于启动论文分析：
+The following methods are **strictly prohibited** for launching paper analyses:
 
-| 禁止方法 | 原因 |
-|----------|------|
-| `EnterWorktree` / `git worktree` | 创建隔离 git 分支，与本仓库的批量数据目录结构不兼容 |
-| `claude -p` / `claude --print` CLI | 启动独立进程，无法接收通知，无法维持稳态循环 |
-| `isolation: "worktree"` | Agent 参数，同样导致 git worktree 问题 |
-| 任何形式的外部 shell 启动 Claude | 无法集成到当前对话的通知系统中 |
+| Prohibited Method | Reason |
+|-------------------|--------|
+| `EnterWorktree` / `git worktree` | Creates an isolated git branch that is incompatible with this repository's bulk-data directory structure |
+| `claude -p` / `claude --print` CLI | Starts an independent process that cannot receive notifications or maintain the steady-state loop |
+| `isolation: "worktree"` | Agent parameter that likewise causes git worktree problems |
+| Launching Claude from any external shell | Cannot integrate with the current conversation's notification system |
 
-#### 通知驱动的稳态循环
+#### Notification-Driven Steady-State Loop
 
-Agent 完成后，系统自动向主对话发送 `<task-notification>` 通知。主对话收到通知后的处理流程：
-
-```
-收到 <task-notification status="completed">
-  → 提取 Agent 返回的 JSON（来自 result 字段）
-  → 用 Bash printf 追加一行到 TSV（38 列）
-  → 更新 batch_checkpoint.json
-  → 从待处理队列取下一篇 paper_id
-  → 启动新的 Agent（run_in_background=true）填补空位
-  → 队列空 + 全部 Agent 完成 → 输出统计 → 结束
-```
-
-**关键禁止操作**：
-- 禁止用 `TaskOutput` 工具读取 Agent 的 `.output` 文件（它是完整的 JSONL transcript，会爆上下文）
-- 禁止在 Agent 运行期间手动轮询其状态
-- 禁止在 Agent 完成通知处理中阻塞等待其他 Agent
-
-#### 并发模型
+When an Agent finishes, the system automatically sends a `<task-notification>` to the main conversation. Process it as follows:
 
 ```
-启动阶段:
-  同一轮对话中连续发起 5 个 Agent 调用（run_in_background=true）
-  → 不等待任何一个完成
-  → 5 个 Agent 在后台真正并行运行
-
-稳态维持:
-  每收到一个 Agent 完成通知 → 处理结果 → 启动替补
-  → 始终保持 5 个 Agent 在运行
-  → 直到队列清空
-
-收尾:
-  队列空 + 所有已启动 Agent 都收到完成通知
-  → 输出统计 → 完成
+Receive <task-notification status="completed">
+  → Extract the JSON returned by the Agent (from the result field)
+  → Use Bash printf to append one row to the TSV (38 columns)
+  → Update batch_checkpoint.json
+  → Take the next paper_id from the pending queue
+  → Launch a new Agent (run_in_background=true) to fill the open slot
+  → Queue empty + all Agents complete → output statistics → finish
 ```
 
-### 自推进特性
+**Critical prohibitions**:
+- Do not use the `TaskOutput` tool to read an Agent's `.output` file (it is the complete JSONL transcript and will overflow the context)
+- Do not manually poll Agent status while an Agent is running
+- Do not block while waiting for other Agents when processing an Agent completion notification
 
-- 无批次、无分组、无显式并发控制
-- 启动阶段: 5 轮对话快速填满 5 并发（不等待 Agent 完成）
-- 稳态: Agent 完成通知 → 立即启动替补 → 维持 5 并发
-- 综述等非研究文章 OCR 阶段检测并直接写 TSV，不进入 Agent 队列
-- 每个 Agent 独立 context，完成即销毁
-- 每篇完成后立即追加 TSV + 更新 checkpoint
-- 可随时中断，checkpoint 保证断点恢复
+#### Concurrency Model
 
-### Agent 提示模板
+```
+Launch phase:
+  Issue five consecutive Agent calls in the same conversation turn (run_in_background=true)
+  → Do not wait for any of them to finish
+  → Five Agents genuinely run in parallel in the background
 
-每批启动 Agent 时，使用以下模板（替换 `{paper_id}`, `{txt_path}`；`{pdf_filename}` 用于元数据 fallback）：
+Steady-state maintenance:
+  For each Agent completion notification → process the result → launch a replacement
+  → Always keep five Agents running
+  → Continue until the queue is empty
+
+Finalization:
+  Queue empty + completion notifications received for all launched Agents
+  → Output statistics → complete
+```
+
+### Self-Advancing Characteristics
+
+- No batches, grouping, or explicit concurrency control
+- Launch phase: quickly fill five concurrent slots over five conversation turns (without waiting for Agents to finish)
+- Steady state: Agent completion notification → launch a replacement immediately → maintain five concurrent Agents
+- Detect reviews and other non-research articles during OCR and write them directly to the TSV; do not add them to the Agent queue
+- Each Agent has an independent context and is destroyed upon completion
+- Immediately append to the TSV and update the checkpoint after each paper completes
+- The run can be interrupted at any time; the checkpoint guarantees resumability
+
+### Agent Prompt Template
+
+When launching each Agent, use the following template (replace `{paper_id}` and `{txt_path}`; `{pdf_filename}` is used as a metadata fallback):
 
 ```
 Read the file at {txt_path} — OCR-extracted text from a scientific paper.
@@ -523,23 +529,23 @@ CRITICAL RULES for the JSON:
 {"paper_meta":{"paper_id":"{paper_id}","pmid":"{pmid}","title":"...","doi":"...","year":0,"journal":"...","host":"...","data_type":"...","sample_count_reported":0,"sequencing_platform":"...","paired_end":true,"bioproject_accession":"...","accession_type":"NONE","accession_url":"","first_affiliation":"...","country":"..."},"workflow":{"total_steps":0,"summary":"...","has_diff_abundance":false,"has_ml":false,"has_functional":false},"assessment":{"specification_tier":"MINIMALLY_SPECIFIED","gap_profile":"C:0 M:0 m:0 / 0 steps","tools_profile":"total:0 versioned:0 unversioned:0","databases_profile":"total:0 versioned:0 unversioned:0","clarity_profile":"A:0 B:0 C:0 D:0 F:0 / 0 steps","tier_justification":"..."},"data":{"summary":"...","github_found":false,"github_url":""},"claims":{"summary":"..."},"level3":{"profile":"...","questions_summary":""},"reproducibility_verdict":"...","status":"ok","error":null}
 ```
 
-### Agent 约束
+### Agent Constraints
 
-Agent 启动时传入该模板。Agent 不需要 Bash——文本文件已准备好，只读内容即可。
+Pass this template when launching the Agent. The Agent does not need Bash—the text file is already prepared and only needs to be read.
 
-Agent 禁止：
-- AskUserQuestion / 等待用户输入 / 修改文本文件 / 访问网络
-- **将 JSON 写入文件** — 必须在消息正文中返回 JSON
+Agents must not:
+- Use AskUserQuestion / wait for user input / modify the text file / access the network
+- **Write JSON to a file** — JSON must be returned in the message body
 
-### TSV 输出
+### TSV Output
 
-每篇处理完立即追加一行。output_tsv 不存在时先写表头（38 列，见 batch-surveyor/SKILL.md 第四节）。
+Append one row immediately after each paper is processed. If output_tsv does not exist, write the header first (38 columns; see Section 4 of batch-surveyor/SKILL.md).
 
-### 断点
+### Checkpoints
 
-batch_checkpoint.json 记录每篇状态（done / failed / pending）。每篇完成后立即更新。恢复时跳过 done 和 failed（已重试 3 次的）的论文。
+batch_checkpoint.json records each paper's status (done / failed / pending). Update it immediately after each paper finishes. On resume, skip papers marked done and those marked failed after three retries.
 
-### 进度输出
+### Progress Output
 
 ```
 [1524/10023] smith_2023   OK      (MOSTLY_SPECIFIED, 38s)
@@ -548,39 +554,39 @@ batch_checkpoint.json 记录每篇状态（done / failed / pending）。每篇�
 Completed: 9987  Failed: 36
 ```
 
-### 与正常复现流程的互不干扰
+### Isolation from the Standard Reproduction Workflow
 
-- reproduce 模式：完全不读 batch_survey 相关逻辑，行为不变
-- batch_survey 模式：不触发 data-validator / env-manager / template-generator / execution-engine / report-analyzer
-- workflow-extractor 的 extract 和 extract_auto 共享 OCR + 三遍阅读逻辑，仅交互策略不同
+- `reproduce` mode: do not read any batch_survey logic; behavior remains unchanged
+- `batch_survey` mode: do not trigger data-validator / env-manager / template-generator / execution-engine / report-analyzer
+- workflow-extractor's extract and extract_auto actions share the OCR + three-pass reading logic; only their interaction strategies differ
 
-## 工作目录结构
+## Working Directory Structure
 
 ```
 workdir/<paper_name>/
 
-  paper_meta.yaml               # workflow-extractor 写入，所有子 skill 读取
+  paper_meta.yaml               # Written by workflow-extractor; read by all subskills
 
-  01_interpretation/            # workflow-extractor 写入
+  01_interpretation/            # Written by workflow-extractor
     claims.md                   # CORE + SUPPORTING claims
     workflow_graph.md           # canonical workflow DAG
-    step_details.yaml           # 每步详情（工具、参数、数据库）
-    level3_queue.md             # Level 3 决策问题队列
+    step_details.yaml           # Per-step details (tool, parameters, database)
+    level3_queue.md             # Queue of Level 3 decision questions
 
-  02_data_check/                # data-validator 写入
-    data_feasibility_report.md  # 人类可读的数据可行性报告
-    data_status.yaml            # 机器可读的数据状态
-    download_queue.yaml         # 下载队列（仅 action=download 时）
+  02_data_check/                # Written by data-validator
+    data_feasibility_report.md  # Human-readable data-feasibility report
+    data_status.yaml            # Machine-readable data status
+    download_queue.yaml         # Download queue (only when action=download)
 
-  03_audit_report/              # paper-audit 写入（仅用户触发）
-    audit_report.md             # 人类可读审查报告
-    audit_status.yaml           # 机器可读审查状态
+  03_audit_report/              # Written by paper-audit (user-triggered only)
+    audit_report.md             # Human-readable audit report
+    audit_status.yaml           # Machine-readable audit status
 
-  04_env_check/                 # env-manager 写入
-    env_requirements.md         # 人类可读报告
-    env_status.yaml             # 机器可读环境 + 数据库状态
+  04_env_check/                 # Written by env-manager
+    env_requirements.md         # Human-readable report
+    env_status.yaml             # Machine-readable environment + database status
 
-  05_commands/                  # template-generator 写入
+  05_commands/                  # Written by template-generator
     01_quality_control_fastp.sh
     07_differential_abundance_maaslin2.sh
     07_differential_abundance_maaslin2.R
@@ -588,32 +594,32 @@ workdir/<paper_name>/
     08_machine_learning_siamcat__from_maaslin2.py
     ...                         # {step_order}_{step}_{tool_tag}__from_{upstream}.{ext}
 
-  06_output/                    # execution-engine 写入
-    .checkpoint.json            # 全局执行状态（脚本粒度）
-    logs/                       # 运行日志
-    {tool_tag}/                 # 按工具分目录
-      .manifest.json            # 逐样本状态（仅逐样本 CLI 工具）
-      ...                       # 输出文件
+  06_output/                    # Written by execution-engine
+    .checkpoint.json            # Global execution status (script-level granularity)
+    logs/                       # Run logs
+    {tool_tag}/                 # One directory per tool
+      .manifest.json            # Per-sample status (per-sample CLI tools only)
+      ...                       # Output files
 
-  07_report/                    # report-analyzer 写入
-    reproduction_report.md      # 10 节复现报告
+  07_report/                    # Written by report-analyzer
+    reproduction_report.md      # Ten-section reproduction report
 
-  human_decisions.yaml          # 主 skill 写入，Level 3 决策记录
+  human_decisions.yaml          # Written by the main skill; records Level 3 decisions
 ```
 
 ---
 
-## 子 skill 调用
+## Subskill Invocation
 
-### 调用方式
+### Invocation Method
 
-所有子 skill 通过 `Skill` 工具调用，`args` 格式：
+Invoke all subskills through the `Skill` tool using this `args` format:
 
 ```
-workdir=<绝对路径> action=<动作名> [extra...]
+workdir=<absolute_path> action=<action_name> [extra...]
 ```
 
-### 调用示例
+### Invocation Examples
 
 ```
 Skill("microbiome-reproduction/workflow-extractor", "workdir=... action=extract pdf_path=...")
@@ -626,9 +632,9 @@ Skill("microbiome-reproduction/execution-engine", "workdir=... action=execute")
 Skill("microbiome-reproduction/report-analyzer", "workdir=... action=analyze")
 ```
 
-### 每个子 skill 的 actions
+### Actions for Each Subskill
 
-| 子 skill | actions |
+| Subskill | actions |
 |----------|---------|
 | workflow-extractor | `extract`, `extract_auto` |
 | data-validator | `validate`, `validate_metadata` |
@@ -641,9 +647,9 @@ Skill("microbiome-reproduction/report-analyzer", "workdir=... action=analyze")
 
 ---
 
-## 返回协议
+## Return Protocol
 
-每个子 skill 返回统一 JSON 格式：
+Every subskill returns the same JSON format:
 
 ```json
 {
@@ -662,124 +668,124 @@ Skill("microbiome-reproduction/report-analyzer", "workdir=... action=analyze")
 }
 ```
 
-### 字段说明
+### Field Descriptions
 
-| 字段 | 必须 | 说明 |
+| Field | Required | Description |
 |------|:----:|------|
-| `skill` | ✅ | 子 skill 名称 |
-| `status` | ✅ | `ok` = 成功 / `error` = 执行错误 / `blocked` = 需要人工介入 |
-| `data_type` | ✅ | workflow-extractor 首次确定，其他 skill 透传 |
-| `summary` | ✅ | 子 skill 特定的摘要信息 |
-| `artifacts` | ✅ | 生成的文件列表（相对 workdir 路径） |
-| `warnings` | ✅ | INFO / WARNING / ERROR 三级警告 |
+| `skill` | ✅ | Subskill name |
+| `status` | ✅ | `ok` = success / `error` = execution error / `blocked` = human intervention required |
+| `data_type` | ✅ | Initially determined by workflow-extractor; passed through by other skills |
+| `summary` | ✅ | Subskill-specific summary information |
+| `artifacts` | ✅ | List of generated files (paths relative to workdir) |
+| `warnings` | ✅ | Three warning levels: INFO / WARNING / ERROR |
 | `next_action` | ✅ | `proceed` / `human_decision_required` / `retry` / `abort` |
-| `blocking_issues` | ❌ | 仅 status=blocked 时有值 |
+| `blocking_issues` | ❌ | Populated only when status=blocked |
 
 ---
 
-## 编排决策树
+## Orchestration Decision Tree
 
 ```
-主 skill 收到子 skill 返回值后:
+After the main skill receives a subskill return value:
 
 if skill == "data-validator":
     if feasibility == "FEASIBLE":
-        → 数据 + 元数据 + 分组标签齐全，sample ↔ FASTQ 映射清晰
-        → 如果 raw_data_path 未提供 → 告知用户数据源，询问: "自动下载?" 或 "提供本地路径?"
-        → 如果 metadata_path 未提供 → 告知用户找到了 metadata，确认分组信息
+        → Data + metadata + group labels are complete, and sample ↔ FASTQ mapping is clear
+        → If raw_data_path was not provided → tell the user the data source and ask: "Download automatically?" or "Provide a local path?"
+        → If metadata_path was not provided → tell the user metadata was found and confirm the grouping information
     elif feasibility == "PARTIALLY_FEASIBLE":
-        → 列出缺失项，询问: "继续有限复现?" 或 "直接生成报告?"
+        → List missing items and ask: "Continue with limited reproduction?" or "Generate the report directly?"
     elif feasibility == "NOT_FEASIBLE":
-        → 跳过 env-manager + template-generator + execution-engine
-        → 直接调用 report-analyzer
+        → Skip env-manager + template-generator + execution-engine
+        → Invoke report-analyzer directly
 
 if status == "ok" and next_action == "proceed":
-    → 更新 session.yaml (current_skill, skills_completed)
+    → Update session.yaml (current_skill, skills_completed)
 
-    → 检查 dry_run 模式:
+    → Check dry_run mode:
         if skill == "template-generator" and session.dry_run:
-            → 展示所有生成的脚本清单（文件名 + 类型 + 简要说明）
-            → 暂停，等待用户审阅
-            → 用户选项:
-                "/continue"     → 继续 execution-engine
-                "change Q3 to X" → 修改 Level 3 决策 → 重新 template-generator
-                "re-extract"    → 回环到 workflow-extractor
-                "abort"         → 停止流程
+            → Show a list of all generated scripts (filename + type + brief description)
+            → Pause and wait for user review
+            → User options:
+                "/continue"      → continue to execution-engine
+                "change Q3 to X" → modify the Level 3 decision → rerun template-generator
+                "re-extract"     → loop back to workflow-extractor
+                "abort"          → stop the workflow
 
-    → 调用下一个子 skill（线性推进）
+    → Invoke the next subskill (linear progression)
 
 elif status == "blocked":
-    → 展示 blocking_issues 给用户
-    → 收集用户回答
-    → 写入 human_decisions.yaml
-    → 重新调用同一个子 skill，传入 action=continue
+    → Show blocking_issues to the user
+    → Collect the user's answers
+    → Write to human_decisions.yaml
+    → Invoke the same subskill again with action=continue
 
 elif status == "error":
-    → 检查 warnings 中的 ERROR 级别信息
-    → 根据 error_type 查询回环决策表
-    → 自动决策:
-        RECOVERABLE → 重试（最多 3 次，指数退避）
-        FIXABLE     → 尝试自动修复后重试
-        PARAMETER_ERROR → 回环到对应子 skill
-        FATAL       → 询问用户是否跳过 / 中止
-    → 同一回环路径 2 次失败 → 停止并询问用户
+    → Check ERROR-level entries in warnings
+    → Look up error_type in the loopback decision table
+    → Decide automatically:
+        RECOVERABLE → retry (up to three times, with exponential backoff)
+        FIXABLE     → attempt an automatic fix and retry
+        PARAMETER_ERROR → loop back to the corresponding subskill
+        FATAL       → ask the user whether to skip / abort
+    → If the same loopback path fails twice → stop and ask the user
 
 elif next_action == "retry":
-    → 重新调用同一个子 skill（使用相同参数）
+    → Invoke the same subskill again (using the same parameters)
 
 elif next_action == "abort":
-    → 更新 session.yaml (status="failed")
-    → 更新 history.yaml (status="failed")
-    → 停止流程，保存所有中间产出的文件
+    → Update session.yaml (status="failed")
+    → Update history.yaml (status="failed")
+    → Stop the workflow and preserve all intermediate files
 
-全部子 skill 完成后:
-    → 更新 session.yaml (status="completed", completed_at=now)
-    → 更新 history.yaml (status="completed", verdict=report-analyzer 的 global_verdict)
+After all subskills complete:
+    → Update session.yaml (status="completed", completed_at=now)
+    → Update history.yaml (status="completed", verdict=report-analyzer's global_verdict)
 ```
 
 ---
 
-## workflow-extractor 返回后的特殊处理
+## Special Handling After `workflow-extractor` Returns
 
-### paper_meta.yaml 校验
+### Validate `paper_meta.yaml`
 
-workflow-extractor 返回 ok 后、推进到 env-manager 之前，主 skill 必须校验 `paper_meta.yaml`：
+After workflow-extractor returns ok and before proceeding to env-manager, the main skill must validate `paper_meta.yaml`:
 
 ```
-1. 检查必填字段是否齐全:
+1. Check that all required fields are present:
    paper_id, paper_title, data_type, host, sample_count, 
    sequencing_platform, paired_end, canonical_steps
 
-2. 检查枚举值是否合法:
+2. Check that enum values are valid:
    data_type ∈ {16S, SMG, multi_omics, metabolomics, other}
    host       ∈ {human, mouse, rat, other}
 
-3. 检查每个 canonical_step 必填字段:
+3. Check the required fields for every canonical_step:
    step_id, canonical_name, source, reason, phase
 
-4. 检查 canonical_name 是否在 pool.yaml 的 tools section 中存在
-   (NOT_IN_POOL 除外)
+4. Check whether canonical_name exists in the `tools` section of pool.yaml
+   (except NOT_IN_POOL)
 
-如果校验失败:
-  → 列出缺失/非法字段
-  → 重新调用 workflow-extractor，传入缺失字段让 AI 补全
-  → 最多重试 2 次，仍失败则提示用户手动检查
+If validation fails:
+  → List missing/invalid fields
+  → Invoke workflow-extractor again, passing the missing fields for the AI to complete
+  → Retry at most twice; if it still fails, ask the user to inspect manually
 ```
 
-校验方式：`python3 -c "import yaml; ..."` 读 YAML 后做字段检查，不要仅靠 AI 肉眼。
+Validation method: use `python3 -c "import yaml; ..."` to read the YAML and check fields; do not rely solely on visual inspection by the AI.
 
-### NOT_IN_POOL 步骤反馈
+### Feedback for `NOT_IN_POOL` Steps
 
-当 workflow-extractor 返回的 summary 中 `not_in_pool_steps > 0`，或 paper_meta.yaml 中任何 step 的 `canonical_name == "NOT_IN_POOL"` 时：
+When `not_in_pool_steps > 0` in the summary returned by workflow-extractor, or any step in paper_meta.yaml has `canonical_name == "NOT_IN_POOL"`:
 
 ```
-主 skill 必须向用户展示:
+The main skill must show the user:
 
   ⚠️  N analysis steps could not be matched to pool.yaml:
   
   | Step | Paper Tool | Description |
   |------|-----------|-------------|
-  | X    | ToolX v1.2 | [reason 中的描述] |
+  | X    | ToolX v1.2 | [description from reason] |
   
   These steps will be SKIPPED during execution.
   
@@ -788,94 +794,94 @@ workflow-extractor 返回 ok 后、推进到 env-manager 之前，主 skill 必�
     [b] Add ToolX to pool.yaml first, then restart workflow-extractor
     [c] Abort
 
-收集用户选择:
-  - 选 [a] → 记录 warning，继续流程
-  - 选 [b] → 等待用户修改 pool.yaml，重新调用 workflow-extractor
-  - 选 [c] → abort
+Collect the user's choice:
+  - Select [a] → record a warning and continue the workflow
+  - Select [b] → wait for the user to modify pool.yaml, then invoke workflow-extractor again
+  - Select [c] → abort
 ```
 
-同时更新 env-manager 和 template-generator：遇到 `canonical_name == "NOT_IN_POOL"` 的 step 直接跳过，不创建环境也不生成脚本。
+Also update env-manager and template-generator: skip any step with `canonical_name == "NOT_IN_POOL"` without creating an environment or generating a script.
 
 ---
 
-## 错误回环决策表
+## Error Loopback Decision Table
 
-| 错误类型 | 根因 | 回环路径 |
-|---------|------|---------|
-| RECOVERABLE (耗尽) | 网络/临时错误 | 不自动回环，询问用户 |
-| FIXABLE | OOM / 缺包 / 权限 | 调整参数重试 或 env-manager → template-generator |
-| PARAMETER_ERROR | 上游文件缺失 | execution-engine (rescan) |
-| PARAMETER_ERROR | 脚本参数错误 | template-generator → execution-engine |
-| PARAMETER_ERROR | Level 3 决策冲突 | 主 skill 重新收集 → template-generator |
-| FATAL | 工具 segfault | env-manager (重建环境) → template-generator → execution-engine |
-| FATAL | 数据库损坏 | env-manager (重下数据库) → execution-engine |
+| Error Type | Root Cause | Loopback Path |
+|------------|------------|---------------|
+| RECOVERABLE (exhausted) | Network/transient error | Do not loop back automatically; ask the user |
+| FIXABLE | OOM / missing package / permissions | Adjust parameters and retry, or env-manager → template-generator |
+| PARAMETER_ERROR | Missing upstream file | execution-engine (rescan) |
+| PARAMETER_ERROR | Incorrect script parameter | template-generator → execution-engine |
+| PARAMETER_ERROR | Level 3 decision conflict | Main skill recollects the decision → template-generator |
+| FATAL | Tool segfault | env-manager (rebuild environment) → template-generator → execution-engine |
+| FATAL | Corrupt database | env-manager (redownload database) → execution-engine |
 ---
 
-## 配置文件
+## Configuration Files
 
-| 文件 | 用途 | 维护者 |
-|------|------|:------:|
-| `pool.yaml` | 工具池 + command_hints + 环境 recipe | 设计者 |
-| `databases.yaml` | 默认数据库列表（三种类型） | 设计者 |
+| File | Purpose | Maintainer |
+|------|---------|:----------:|
+| `pool.yaml` | Tool pool + command_hints + environment recipes | Designer |
+| `databases.yaml` | Default database list (three types) | Designer |
 
-- `pool.yaml` 的 `tools` section 定义每个 canonical step 的默认工具、版本、command_hints
-- `pool.yaml` 的 `environments` section 定义每个环境的 recipe 命令
-- `pool.yaml` 的 `tool_metadata` section 定义平台工具、内部依赖、多角色工具
-- `databases.yaml` 仅记录默认数据库，AI 运行时查询具体版本和下载地址
-
----
-
-## 设计规范
-
-| 规范文件 | 内容 |
-|---------|------|
-| `specs/SUB_SKILL_PROTOCOL.md` | 子 skill 调用协议、数据流、workdir schema |
-| `specs/LEVEL3_DECISIONS.md` | Level 3 决策交互格式、AI 推荐知识库 |
-| `specs/ENV_MANAGER.md` | 环境命名、6 种场景、recipe 系统、数据库三种类型 |
-| `specs/CHECKPOINT_SPEC.md` | checkpoint/.manifest 机制、恢复扫描、边界情况 |
-| `specs/ERROR_HANDLING.md` | 4 类错误、重试策略、回环决策 |
+- The `tools` section of `pool.yaml` defines the default tool, version, and command_hints for each canonical step
+- The `environments` section of `pool.yaml` defines the recipe command for each environment
+- The `tool_metadata` section of `pool.yaml` defines platform tools, internal dependencies, and multi-role tools
+- `databases.yaml` records only default databases; at runtime, the AI looks up specific versions and download URLs
 
 ---
 
-## 快速开始
+## Design Specifications
 
-### 首次使用
+| Specification File | Contents |
+|--------------------|----------|
+| `specs/SUB_SKILL_PROTOCOL.md` | Subskill invocation protocol, data flow, and workdir schema |
+| `specs/LEVEL3_DECISIONS.md` | Level 3 decision-interaction format and AI recommendation knowledge base |
+| `specs/ENV_MANAGER.md` | Environment naming, six scenarios, recipe system, and three database types |
+| `specs/CHECKPOINT_SPEC.md` | Checkpoint/.manifest mechanism, recovery scan, and edge cases |
+| `specs/ERROR_HANDLING.md` | Four error categories, retry strategies, and loopback decisions |
 
-在 Claude Code 中输入以下命令唤醒 skill：
+---
+
+## Quick Start
+
+### First Use
+
+In Claude Code, enter the following command to invoke the skill:
 
 ```
 /microbiome-reproduction
 ```
 
-skill 会展示功能说明并提示输入：
-- `pdf_path` — 论文 PDF 路径（必需）
-- `workdir` — 工作目录（必需，空目录或新建）
-- `raw_data_path` — 原始 FASTQ 数据目录（可选，不提供则自动全网搜索）
-- `supplementary_pdf_path` — 补充材料 PDF（可选）
-- `cpu` — CPU 核心数（可选，默认 1）
-- `执行模式` — Full pipeline（默认全程跑）或 Dry run（生成脚本后暂停审阅）
+The skill displays a feature overview and prompts for:
+- `pdf_path` — Path to the paper PDF (required)
+- `workdir` — Working directory (required; empty or new)
+- `raw_data_path` — Directory containing raw FASTQ data (optional; if omitted, search the web automatically)
+- `supplementary_pdf_path` — Supplementary-materials PDF (optional)
+- `cpu` — Number of CPU cores (optional; default: 1)
+- `Execution mode` — Full pipeline (run end to end by default) or Dry run (pause for review after generating scripts)
 
-如果未提供 raw_data_path，workflow-extractor 完成后会自动调用 data-validator 搜索公开数据库判断数据可行性。数据充足时询问是否自动下载。
+If raw_data_path is not provided, data-validator is invoked automatically after workflow-extractor completes to search public databases and assess data feasibility. If sufficient data are available, ask whether to download them automatically.
 
-### 恢复中断的运行
+### Resume an Interrupted Run
 
 ```
 /microbiome-reproduction --workdir /data/projects/paper_xxx
 ```
 
-如果 workdir 中已有 session.yaml（状态为 "in_progress"），skill 自动检测中断点并恢复。
+If workdir already contains session.yaml with status "in_progress", the skill automatically detects the interruption point and resumes.
 
-### 查看历史运行记录
+### View Run History
 
 ```bash
 cat ~/.claude/skills/microbiome-reproduction/history.yaml
 ```
 
-### 首次部署准备
+### Initial Deployment Preparation
 
-修改 `databases.yaml` 中的 `db_root` 为实际数据库存储路径。
+Change `db_root` in `databases.yaml` to the actual database storage path.
 
 ```bash
-# 编辑 databases.yaml
+# Edit databases.yaml
 db_root: "/data/databases"
 ```

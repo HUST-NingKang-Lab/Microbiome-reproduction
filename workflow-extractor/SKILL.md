@@ -1,222 +1,222 @@
 # workflow-extractor
 
-## 职责
+## Responsibilities
 
-从论文 PDF 中提取 canonical workflow 和 biological claims，生成完整的执行计划。这是整个复现流程中最关键的一步——**AI 全权主导，不省 token，越精细越好。**
+Extract the canonical workflow and biological claims from a paper PDF and generate a complete execution plan. This is the most critical step in the entire reproduction workflow—**the AI leads it completely; do not economize on tokens, and make it as detailed as possible.**
 
-两个 action：
+Two actions are available:
 
-- `extract`：交互模式（默认）。Level 3 问题询问用户，检测到补充材料引用提示用户，完整输出。
-- `extract_auto`：自动模式（供 batch-surveyor 调用）。Level 3 问题 AI 自动选择推荐答案并记录为 `AUTO_RESOLVED`，补充材料未提供时标记 `SUPPLEMENTARY_UNAVAILABLE`，不弹窗、不停顿、不询问用户。返回精简 JSON 而非完整文件写入。
+- `extract`: interactive mode (default). Ask the user Level 3 questions, notify the user when supplementary-material references are detected, and produce the complete output.
+- `extract_auto`: automatic mode (called by batch-surveyor). The AI automatically selects the recommended answer to each Level 3 question and records it as `AUTO_RESOLVED`; when supplementary materials were not provided, mark them `SUPPLEMENTARY_UNAVAILABLE`. Do not show a dialog, pause, or ask the user. Return concise JSON instead of writing the complete files.
 
-## 输入
+## Inputs
 
-- `pdf_path`：论文 PDF 绝对路径（通过 args 传入）
-- `workdir`：工作目录绝对路径（通过 args 传入）
-- 可选 `supplementary_pdf_path`：补充材料 PDF 路径
+- `pdf_path`: absolute path to the paper PDF (passed through args)
+- `workdir`: absolute path to the working directory (passed through args)
+- Optional `supplementary_pdf_path`: path to the supplementary-material PDF
 
-## 输出
+## Outputs
 
 ```
 01_interpretation/
-├── claims.md                  # 论文 biological claims（CORE + SUPPORTING）
-├── workflow_graph.md          # canonical workflow DAG（人类可读）
-├── step_details.yaml          # 每步详情（工具、版本、参数、数据库、置信度）
-├── level3_queue.md            # Level 3 决策问题队列
-├── methods_completeness.md    # Methods 完满度评估（Gap 清单 + Specification Tier + Clarity 摘要）
-└── writing_clarity.tsv        # Writing Clarity 机器可读数据（跨论文统计分析用）
+├── claims.md                  # The paper's biological claims (CORE + SUPPORTING)
+├── workflow_graph.md          # Canonical workflow DAG (human-readable)
+├── step_details.yaml          # Details for each step (tools, versions, parameters, databases, confidence)
+├── level3_queue.md            # Queue of Level 3 decision questions
+├── methods_completeness.md    # Methods completeness assessment (gap inventory + Specification Tier + Clarity summary)
+└── writing_clarity.tsv        # Machine-readable Writing Clarity data (for cross-paper statistical analysis)
 ```
 
-同时写入 `paper_meta.yaml`（全局元数据）。
+Also write `paper_meta.yaml` (global metadata).
 
 ---
 
-## 零、OCR 文本提取（所有论文的第一步，不可跳过）
+## 0. OCR Text Extraction (Mandatory First Step for Every Paper)
 
-### 0.1 执行时机
+### 0.1 When to Run
 
-**在任何论文分析开始之前，必须首先执行 OCR 文本提取。** 这是 pipeline 的强制第一步。
+**OCR text extraction must be performed before any paper analysis begins.** This is the mandatory first step of the pipeline.
 
-### 0.2 执行流程
+### 0.2 Procedure
 
 ```
-1. 尝试 Read PDF 全文（使用 Read 工具）
-   → 如果 PDF 文本可提取 → 直接进入三遍阅读（跳过 OCR）
-   → 如果 PDF 为扫描版（所有页面均显示 "[Unsupported Image]" 或文字无法提取）
-      → 执行 OCR 流水线
+1. Attempt to read the full PDF (using the Read tool)
+   → If PDF text can be extracted → proceed directly to the three-pass reading (skip OCR)
+   → If the PDF is scanned (every page displays "[Unsupported Image]" or text cannot be extracted)
+      → run the OCR pipeline
 
-2. OCR 流水线（扫描版 PDF）:
+2. OCR pipeline (scanned PDF):
    Step 1: pdftoppm -png -r 300 <pdf_path> <workdir>/pages/page
    Step 2: for each page-*.png: conda run -n env_tesseract tesseract <png> <png_base> -l eng
    Step 3: cat page-*.txt > "<paper_title>.txt"
-   → 将 OCR 生成的 txt 作为文本源，进入三遍阅读
+   → Use the OCR-generated txt as the text source and begin the three-pass reading
 
-3. OCR 输出质量验证:
-   - 检查生成的 txt 行数 > 500 行（基本质量阈值）
-   - 检查含有可识别的 Methods/Results 等章节标题
-   - 如果 OCR 输出不足（<100 行或完全乱码） → UNPROCESSABLE
+3. Validate OCR output quality:
+   - Verify that the generated txt contains > 500 lines (basic quality threshold)
+   - Verify that it contains recognizable section headings such as Methods and Results
+   - If OCR output is insufficient (<100 lines or entirely garbled) → UNPROCESSABLE
 
-4. UNPROCESSABLE 处理:
-   - 生成 paper_meta.yaml，status=UNPROCESSABLE
-   - 记录失败原因
-   - 通知用户提供可读版本的 PDF
+4. Handle UNPROCESSABLE:
+   - Generate paper_meta.yaml with status=UNPROCESSABLE
+   - Record the reason for failure
+   - Ask the user to provide a readable version of the PDF
 ```
 
-### 0.3 所需环境
+### 0.3 Required Environment
 
-- **env_tesseract**：`conda create -n env_tesseract -c conda-forge tesseract -y`
-- **pdftoppm**：系统工具（poppler-utils），需预装在系统中
-- 两者在 pipeline 开始前由 env-manager 检测
+- **env_tesseract**: `conda create -n env_tesseract -c conda-forge tesseract -y`
+- **pdftoppm**: system utility (poppler-utils) that must be preinstalled
+- env-manager checks both before the pipeline begins
 
-### 0.4 输出文件
+### 0.4 Output Files
 
 ```
 workdir/
-├── pages/                   # PNG 页面（临时，OCR 后可删除）
+├── pages/                   # PNG pages (temporary; may be deleted after OCR)
 │   ├── page-01.png
 │   ├── page-01.txt
 │   └── ...
-└── <paper_title>.txt        # 合并后的完整 OCR 文本
+└── <paper_title>.txt        # Merged, complete OCR text
 ```
 
 ---
 
-## 一、阅读源选择（OCR 完成后执行）
+## 1. Reading-source Selection (After OCR)
 
-### 1.0 源文件选择策略
+### 1.0 Source-file Selection Strategy
 
-**核心原则：PDF 是唯一权威来源。OCR 文本用作 AI 阅读理解的内容载体。**
+**Core principle: The PDF is the sole authoritative source. OCR text serves as the content carrier for the AI's reading and comprehension.**
 
 ```
-1. PDF 文本可直接提取 → 直接使用 PDF（source=PDF_TEXT）
-2. PDF 为扫描版 → 使用 0.2 OCR 流水线提取的 txt 文件（source=OCR_TXT）
-3. OCR 失败 → UNPROCESSABLE
+1. PDF text can be extracted directly → use the PDF directly (source=PDF_TEXT)
+2. PDF is scanned → use the txt file extracted by the OCR pipeline in 0.2 (source=OCR_TXT)
+3. OCR fails → UNPROCESSABLE
 ```
 
-### 1.1 第一遍：结构扫描
+### 1.1 First Pass: Structural Scan
 
-**目的**：快速建立论文全局认知。
+**Purpose**: quickly establish a global understanding of the paper.
 
-**输入**：PDF 全文（优先）或 TXT 文本（PDF 不可读时的备用方案）
-**输出**：
-- 论文类型（16S / SMG / multi_omics / metabolomics / other）
-- 宿主/环境类型（human / mouse / rat / soil / marine / ...）
-- 样本量、测序平台、单端/双端
-- 章节结构（Methods 有哪些子章节，Results 有哪些子章节，是否有补充材料引用）
-- BioProject / SRA / GEO / ENA accession（从 Data Availability 段提取）
-- 初始 `paper_meta.yaml` 骨架
+**Input**: full PDF text (preferred) or TXT text (fallback when the PDF is unreadable)
+**Outputs**:
+- Paper type (16S / SMG / multi_omics / metabolomics / other)
+- Host/environment type (human / mouse / rat / soil / marine / ...)
+- Sample size, sequencing platform, single-end/paired-end status
+- Section structure (Methods subsections, Results subsections, and whether supplementary materials are referenced)
+- BioProject / SRA / GEO / ENA accession (extracted from the Data Availability section)
+- Initial `paper_meta.yaml` skeleton
 
-**执行方式**：
-- 先读 Abstract 获取概况
-- 扫描所有 section/subsection 标题
-- 快速浏览每个 section 的开头段落
-- 识别 Methods 中与数据分析相关的子章节
-- 检查是否有 "Supplementary" / "Table S" / "Figure S" 等引用
+**Procedure**:
+- Read the Abstract first for an overview
+- Scan all section/subsection headings
+- Skim the opening paragraph of every section
+- Identify Methods subsections related to data analysis
+- Check for references such as "Supplementary", "Table S", or "Figure S"
 
-### 1.2 第二遍：精准提取（Methods + Tables + Figure Legends）
+### 1.2 Second Pass: Precise Extraction (Methods + Tables + Figure Legends)
 
-**目的**：从 Methods 和相关材料中提取完整的分析工作流。
+**Purpose**: extract the complete analysis workflow from the Methods and related materials.
 
-**输入**：Methods 全文、所有表格、图表注释
-**输出**：
-- `step_details.yaml` 初稿
-- 工具列表（名称、版本、参数）
-- 数据库列表（名称、版本、来源）
-- `level3_queue.md` 初稿
+**Input**: complete Methods text, all tables, and figure legends
+**Outputs**:
+- Draft `step_details.yaml`
+- Tool list (names, versions, parameters)
+- Database list (names, versions, sources)
+- Draft `level3_queue.md`
 
-**阅读重点**：
+**Reading priorities**:
 
-1. **Methods 全文精读**
-   - "DNA extraction" / "Library preparation" → 判断测序策略（可略过纯湿实验步骤）
-   - "Bioinformatics analysis" / "Computational analysis" / "Data processing" 等子章节 → 逐句分析
-   - 提取每个分析步骤的：工具名、版本号、非默认参数、数据库
-   - 关注 "as previously described [42]" → 用 AI 知识补充（不追踪原文）
+1. **Read the complete Methods closely**
+   - "DNA extraction" / "Library preparation" → determine the sequencing strategy (pure wet-lab steps may be skipped)
+   - Subsections such as "Bioinformatics analysis" / "Computational analysis" / "Data processing" → analyze sentence by sentence
+   - Extract the tool name, version, non-default parameters, and databases for every analysis step
+   - Watch for "as previously described [42]" → supplement it using AI knowledge (do not trace the original cited text)
 
-2. **表格精读**
-   - 查找包含 "software" / "tool" / "version" / "database" 等关键词的表格
-   - 这些表格通常是工具和版本的权威来源
-   - PDF 工具难以解析的表格结构，由 AI 直接分析原始文本
+2. **Read tables closely**
+   - Find tables containing keywords such as "software" / "tool" / "version" / "database"
+   - These tables are often the authoritative source for tools and versions
+   - When the PDF tool cannot parse a table's structure, the AI analyzes the raw text directly
 
-3. **Figure Legends 精读**
-   - 图表标题和注释中常出现分析方法和统计量
-   - 如："PCoA of Bray-Curtis distances (PERMANOVA, P=0.02)"
+3. **Read figure legends closely**
+   - Figure titles and legends often mention analysis methods and statistics
+   - Example: "PCoA of Bray-Curtis distances (PERMANOVA, P=0.02)"
 
-### 1.3 第三遍：交叉验证 + Claims 提取（Results）
+### 1.3 Third Pass: Cross-validation + Claims Extraction (Results)
 
-**目的**：验证工作流完整性，提取 biological claims，发现 Methods/Results 不一致。
+**Purpose**: validate workflow completeness, extract biological claims, and identify Methods/Results inconsistencies.
 
-**输入**：Results 全文 + 前两遍输出
-**输出**：
+**Input**: complete Results text + outputs from the first two passes
+**Outputs**:
 - `claims.md`
-- Methods/Results 冲突列表
-- 置信度调整
-- `level3_queue.md` 更新
+- List of Methods/Results conflicts
+- Confidence adjustments
+- Updated `level3_queue.md`
 
-**核对清单**：
+**Checklist**:
 
-1. **工具交叉验证**
-   - Methods 提到的每个工具 → 在 Results 中是否有使用痕迹？
-   - Results 中出现的工具名 → Methods 里是否描述了？
-   - 如果有不一致 → 按阶段分类处理（见第三节）
+1. **Cross-validate tools**
+   - For every tool mentioned in Methods → is there evidence of its use in Results?
+   - For every tool name appearing in Results → is it described in Methods?
+   - If there is an inconsistency → handle it by stage (see Section 3)
 
-2. **Claims 提取**（详见第七节）
-   - 每句有统计支持的发现 → 评估是否为 CORE 或 SUPPORTING claim
-   - 负向结果（null result）同样是重要 claim
+2. **Extract claims** (see Section 7 for details)
+   - For every statistically supported finding → determine whether it is a CORE or SUPPORTING claim
+   - Negative findings (null results) are also important claims
 
-### 1.4 数据类型判定
+### 1.4 Determine the Data Type
 
-在第一遍结构扫描后，必须确定 `data_type`，取值必须是以下之一：
+After the first-pass structural scan, `data_type` must be assigned one of the following values:
 
-| data_type | 含义 | 典型特征 |
-|-----------|------|---------|
-| `16S` | 16S rRNA 扩增子测序 | V3-V4/V4 区域，OTU/ASV, QIIME/mothur/DADA2 |
-| `SMG` | 鸟枪法宏基因组/宏转录组 | 全基因组/全转录组测序, MetaPhlAn/Kraken2/HUMAnN, assembly |
-| `multi_omics` | 多组学 | 微生物组 + 代谢组/蛋白质组/免疫/MRI 等多层数据 |
-| `metabolomics` | 纯代谢组 | 仅有代谢物检测，无测序数据 |
-| `other` | 非标准微生物组 | MR(Mendelian Randomization)/GWAS/遗传学/文献综述/纯计算 |
+| data_type | Meaning | Typical Features |
+|-----------|---------|------------------|
+| `16S` | 16S rRNA amplicon sequencing | V3-V4/V4 region, OTU/ASV, QIIME/mothur/DADA2 |
+| `SMG` | Shotgun metagenomics/metatranscriptomics | Whole-genome/whole-transcriptome sequencing, MetaPhlAn/Kraken2/HUMAnN, assembly |
+| `multi_omics` | Multi-omics | Microbiome + metabolomics/proteomics/immunology/MRI or other multiple data layers |
+| `metabolomics` | Metabolomics only | Metabolite measurements only; no sequencing data |
+| `other` | Nonstandard microbiome study | MR (Mendelian Randomization)/GWAS/genetics/literature review/purely computational study |
 
-**重要**：
-- 必须严格按照论文的实际方法分类。不要因为论文标题含有 "microbiome" 就默认为 SMG。
-- **宏转录组（metatranscriptomics）归类为 SMG**：其分析 pipeline（QC→去宿主/去 rRNA→物种注释→多样性→差异分析→功能注释）与 SMG 高度一致，使用相同的工具链（MetaPhlAn/HUMAnN/vegan 等），从复现角度看无本质区别。
+**Important**:
+- Classify strictly according to the paper's actual methods. Do not default to SMG merely because the title contains "microbiome".
+- **Classify metatranscriptomics as SMG**: its analysis pipeline (QC→host/rRNA removal→taxonomic annotation→diversity→differential analysis→functional annotation) closely matches SMG and uses the same toolchain (MetaPhlAn/HUMAnN/vegan, etc.); from a reproduction perspective, there is no essential difference.
 
-### 1.5 非微生物组论文处理
+### 1.5 Handling Non-microbiome Papers
 
-如果论文不包含微生物组测序数据（如纯 MR 研究、GWAS、遗传相关性分析）：
-
-```
-1. data_type 标记为 "other"
-2. paper_meta.yaml 中 canonical_steps 仍然列出论文的分析步骤
-3. 在 claims.md 中正常提取 claims
-4. 在 level3_queue.md 中注明：
-   "该论文不包含微生物组测序数据，属于 [MR/GWAS/遗传学] 研究。当前 skill 的核心管道无法复现此类分析。如需复现，请确认是否有可用的微生物组测序数据。"
-5. 后续子 skill (env-manager, template-generator) 会对 "other" 类型的步骤做特殊处理
-```
-
-### 1.6 步骤原因 (reason) 必须写论文具体内容
-
-每个 canonical step 的 `reason` 字段**必须包含论文的具体信息**，禁止使用泛化模板。
+If the paper does not contain microbiome sequencing data (for example, a purely MR study, GWAS, or genetic-correlation analysis):
 
 ```
-✅ 好的 reason:
+1. Set data_type to "other"
+2. In paper_meta.yaml, canonical_steps must still list the paper's analysis steps
+3. Extract claims normally in claims.md
+4. Add the following note to level3_queue.md:
+   "This paper contains no microbiome sequencing data and is a [MR/GWAS/genetics] study. The core pipeline of the current skill cannot reproduce this type of analysis. To proceed with reproduction, confirm whether usable microbiome sequencing data are available."
+5. Downstream sub-skills (env-manager, template-generator) handle steps of type "other" specially
+```
+
+### 1.6 The Step `reason` Must Contain Paper-specific Information
+
+The `reason` field of every canonical step **must contain specific information from the paper**; generic templates are prohibited.
+
+```
+✅ Good reasons:
    "Trimmomatic v0.39 used for adapter trimming and quality filtering (Methods 2.3)"
    "MetaPhlAn 4.0 used for taxonomic profiling with default parameters"
    "Human gut metagenomics requires host DNA removal — paper did not describe this step (INFERRED)"
 
-❌ 坏的 reason (泛化模板，禁止):
+❌ Bad reasons (generic templates; prohibited):
    "Raw sequencing data requires quality filtering"
    "Taxonomic profiling assigns microbial identities"
    "Alpha diversity measures within-sample microbial diversity"
 ```
 
-### 1.7 Data Availability 提取：BioProject / SRA accession
+### 1.7 Data Availability Extraction: BioProject / SRA Accession
 
-**这是连接论文与原始数据的唯一桥梁。不可跳过。**
+**This is the only bridge between the paper and the raw data. Do not skip it.**
 
-#### 1.7.1 提取策略
+#### 1.7.1 Extraction Strategy
 
 ```
-1. 定位正文 Data Availability / Data Accessibility / Data Deposition 段落
-   → 查找 accession 模式:
+1. Locate the Data Availability / Data Accessibility / Data Deposition section in the main text
+   → Search for accession patterns:
      BioProject: PRJNA[0-9]+
      SRA:        SRP[0-9]+ / SRX[0-9]+ / SRR[0-9]+
      GEO:        GSE[0-9]+
@@ -224,147 +224,147 @@ workdir/
      DDBJ:       PRJDB[0-9]+
      CNGB:       CNP[0-9]+ / CNA[0-9]+
 
-2. 正文找到 → 记录 accession → 写入 paper_meta.yaml → 结束
+2. Found in the main text → record the accession → write it to paper_meta.yaml → stop
 
-3. 正文未找到 → 检查用户是否提供了补充材料 PDF
-   ├── 有补充材料 → 搜索补充材料中的 Data Availability 段
-   │                → 找到 → 记录 → 写入 paper_meta.yaml → 结束
-   │                → 没找到 → 继续步骤 4
-   └── 无补充材料 → 继续步骤 4
+3. Not found in the main text → check whether the user provided a supplementary-material PDF
+   ├── Supplement provided → search its Data Availability section
+   │                         → found → record it → write it to paper_meta.yaml → stop
+   │                         → not found → continue to step 4
+   └── No supplement provided → continue to step 4
 
-4. 正文和补充材料都没找到 → paper_meta.yaml 中写:
+4. Not found in either the main text or supplementary materials → write to paper_meta.yaml:
    bioproject_accession: "NOT_FOUND"
-   → data-validator 阶段会用 WebSearch 兜底
+   → data-validator will use WebSearch as a fallback
 ```
 
-#### 1.7.2 提取优先级
+#### 1.7.2 Extraction Priority
 
-当多个 accession 同时出现时，优先采用：
+When multiple accessions appear, use the following priority:
 
-| 优先级 | Accession 类型 | 原因 |
-|--------|---------------|------|
-| 1 | BioProject (PRJNA) | 一个 accession 覆盖所有 Run，SRA Run Selector 直接可用 |
-| 2 | SRA Study (SRP) | 等同于 BioProject，可直接查询 |
-| 3 | GEO (GSE) | 偏重基因表达，但部分微生物组研究用 GEO 存数据 |
-| 4 | ENA (PRJEB) | 欧洲镜像，与 BioProject 等价 |
-| 5 | 单个 SRR/SRX | 需反向查找所属 BioProject，多一步 |
+| Priority | Accession Type | Reason |
+|----------|----------------|--------|
+| 1 | BioProject (PRJNA) | One accession covers all runs and can be used directly with SRA Run Selector |
+| 2 | SRA Study (SRP) | Equivalent to BioProject and directly queryable |
+| 3 | GEO (GSE) | Focuses on expression matrices, but some microbiome studies deposit data in GEO |
+| 4 | ENA (PRJEB) | European mirror equivalent to BioProject |
+| 5 | Individual SRR/SRX | Requires a reverse lookup of the parent BioProject, adding one step |
 
-#### 1.7.3 无 accession 时的处理
+#### 1.7.3 Handling the Absence of an Accession
 
 ```
-如果正文和补充材料都没有找到任何 accession:
-  → paper_meta.yaml 写入 bioproject_accession: "NOT_FOUND"
-  → data-validator 会触发 WebSearch 兜底
-  → WebSearch 也找不到 → NOT_FEASIBLE
+If no accession is found in either the main text or supplementary materials:
+  → write bioproject_accession: "NOT_FOUND" to paper_meta.yaml
+  → data-validator will trigger WebSearch as a fallback
+  → if WebSearch also finds nothing → NOT_FEASIBLE
 ```
 
-#### 1.7.4 特殊说明
+#### 1.7.4 Special Notes
 
-- **某些论文引用 GEO 但实际数据在 SRA**：GEO 用于表达矩阵，SRA 存原始测序数据。优先用 SRA/BioProject 下载 FASTQ。
-- **多个 BioProject**：部分多队列研究可能分开存。全部记录，用 `;` 分隔。
-- **需要申请/受限访问**：如 dbGaP (phs)、EGA (EGAS)。在 accession 后标注 `[RESTRICTED]`，data-validator 会判定 NOT_FEASIBLE。
+- **Some papers cite GEO although the actual data are in SRA**: GEO stores expression matrices, whereas SRA stores raw sequencing data. Prefer SRA/BioProject when downloading FASTQ files.
+- **Multiple BioProjects**: some multi-cohort studies may deposit cohorts separately. Record all accessions, separated by `;`.
+- **Application-required/restricted access**: examples include dbGaP (phs) and EGA (EGAS). Append `[RESTRICTED]` to the accession; data-validator will classify it as NOT_FEASIBLE.
 
 ---
 
-## 二、Methods 完满度评估
+## 2. Methods Completeness Assessment
 
-### 2.0 设计理念
+### 2.0 Design Rationale
 
-**这不是打分系统。** 不使用数字分数或百分比，因为：
-- 两个 MINOR gap 的影响远小于一个 CRITICAL gap，不能相加减
-- 步骤多的论文天然有更多"机会"产生 gap，计数不公平
-- gap 的真实影响在运行前无法量化
+**This is not a scoring system.** Do not use numeric scores or percentages because:
+- The impact of two MINOR gaps is far smaller than that of one CRITICAL gap, so they cannot be added or subtracted meaningfully
+- Papers with more steps inherently have more "opportunities" to contain gaps, making counts unfair
+- The actual impact of a gap cannot be quantified before execution
 
-替代方案：三级结构——**Gap 类型 × 严重级别 → Specification Tier**。直接告诉用户这篇论文的 Methods 写到什么程度，每个 gap 是什么性质。
+Instead, use a three-level structure—**Gap Type × Severity → Specification Tier**. Tell the user directly how completely the paper reports its Methods and what kind of gap each one is.
 
-评估结果写入 `01_interpretation/methods_completeness.md`，**不参与后续执行**，仅供用户参考。
+Write the assessment to `01_interpretation/methods_completeness.md`. It **does not participate in downstream execution** and is for the user's reference only.
 
-### 2.1 Gap 类型
+### 2.1 Gap Types
 
-AI 在三遍阅读过程中，对每个 canonical step 检查以下 gap 类型：
+During the three reading passes, the AI checks every canonical step for the following gap types:
 
-| Gap 类型 | 含义 | 检测信号 |
-|----------|------|---------|
-| `MISSING_STEP` | Results/Figures 明显做了某步，Methods 完全没提 | Figure 有 PCoA 但 Methods 无 "beta diversity" 段落；Results 有 rarefaction curve 但 Methods 无 rarefy 描述 |
-| `UNNAMED_TOOL` | 提到做了某步，没说用什么工具 | "we performed quality filtering" — 未指定 fastp/trimmomatic |
-| `CUSTOM_CODE` | 使用了自研/内部脚本，无公开代码 | "custom Perl script"、"in-house pipeline"、"as previously described [42]" 且无法追踪 |
-| `CONTRADICTORY` | Methods 内部或 Methods↔Results 矛盾 | Methods 说 "reads trimmed to 100bp"，Results 表格写 150bp；Methods 写 PE 但 Results 表头写 SE |
-| `UNVERSIONED` | 工具名写了，缺版本号 | "we used fastp" — 未写 0.23.4 |
-| `UNSPECIFIED_DB` | 提到参考数据库但无法确定版本 | "aligned to KEGG" — 未说明 KEGG release 版本 |
-| `UNSPECIFIED_PARAM` | 工具和版本写了，关键参数缺失/模糊 | "trimmed reads" 但无 trim 长度/阈值；"default parameters were used" 但业内无统一默认值 |
-| `BOUNDARY_UNCLEAR` | 分析边界模糊，上游依赖未明确 | "aligned to the 11.4M gene catalog from [ref]" — 该基因目录的构建方式未说明；是否需要复现基因目录本身？ |
+| Gap Type | Meaning | Detection Signal |
+|----------|---------|------------------|
+| `MISSING_STEP` | Results/Figures clearly show that a step was performed, but Methods never mentions it | A figure contains a PCoA but Methods has no "beta diversity" section; Results contains a rarefaction curve but Methods does not describe rarefaction |
+| `UNNAMED_TOOL` | A step is mentioned, but the tool used is not named | "we performed quality filtering"—fastp/trimmomatic is not specified |
+| `CUSTOM_CODE` | Custom/in-house scripts were used and no public code is available | "custom Perl script", "in-house pipeline", or an untraceable "as previously described [42]" |
+| `CONTRADICTORY` | Contradiction within Methods or between Methods and Results | Methods says "reads trimmed to 100bp" while a Results table says 150bp; Methods says PE while a Results header says SE |
+| `UNVERSIONED` | A tool is named but its version is absent | "we used fastp"—version 0.23.4 is not given |
+| `UNSPECIFIED_DB` | A reference database is mentioned but its version cannot be determined | "aligned to KEGG"—the KEGG release is not given |
+| `UNSPECIFIED_PARAM` | The tool and version are provided, but a key parameter is missing or vague | "trimmed reads" without a trim length/threshold; "default parameters were used" when there is no accepted industry-wide default |
+| `BOUNDARY_UNCLEAR` | The analysis boundary is ambiguous and upstream dependencies are not defined | "aligned to the 11.4M gene catalog from [ref]"—the construction of that catalog is not described; is reproducing the catalog itself in scope? |
 
-**补充检查**（三遍阅读最后执行）：
+**Additional checks** (run at the end of the three reading passes):
 
 ```
-1. 代码可用性检查（强制搜索）：
-   → WebSearch "<论文标题> github code"（即使正文未提及也搜）
-   → Code Availability / Data Availability 段落是否提到了 GitHub repo？
-   如果找到（正文声明或 WebSearch 发现）:
-     → 记录 repo URL
-     → 浏览 README、脚本文件名、关键参数行
-     → 将 repo 内容纳入 Clarity Assessment 的 4 要素检查
-     → 即使正文没写版本号，如果 GitHub 脚本里有 conda install xxx=1.2.3 也算"有版本"
-   如果声称 "available upon request" → 标记为 INFO gap
-   如果什么都没找到 → 标记为 INFO gap
+1. Code-availability check (mandatory search):
+   → WebSearch "<paper title> github code" (search even when the main text does not mention code)
+   → Does the Code Availability / Data Availability section mention a GitHub repository?
+   If found (declared in the paper or discovered through WebSearch):
+     → Record the repository URL
+     → Inspect the README, script filenames, and lines containing key parameters
+     → Include repository content in the four-element Clarity Assessment
+     → Even if the main text omits a version, conda install xxx=1.2.3 in a GitHub script counts as "version provided"
+   If the paper states "available upon request" → mark an INFO gap
+   If nothing is found → mark an INFO gap
 
-2. 补充材料引用检查：
-   正文是否引用了补充表格/附录中有方法细节？
-   如 "detailed parameters are provided in Supplementary Table S2"
-   → 记录为潜在的信息源，提醒用户提供补充材料
+2. Supplementary-material reference check:
+   Does the main text refer to methodological details in supplementary tables/appendices?
+   For example, "detailed parameters are provided in Supplementary Table S2"
+   → Record this as a potential information source and ask the user to provide the supplementary materials
 ```
 
-### 2.2 严重级别判定
+### 2.2 Determine Severity
 
-| 严重级别 | 判定条件 | 涵盖的 Gap 类型 |
-|----------|---------|---------------|
-| **CRITICAL** | 阻断工具选择或流程重建 | `MISSING_STEP`, `UNNAMED_TOOL`, `CUSTOM_CODE`, `CONTRADICTORY` |
-| **MODERATE** | 工具已知但版本/数据库/参数缺失，可能影响精确复现 | `UNVERSIONED`, `UNSPECIFIED_DB`, `BOUNDARY_UNCLEAR` |
-| **MINOR** | 小歧义，不影响主要复现 | `UNSPECIFIED_PARAM`（影响小的参数） |
-| **INFO** | 不影响复现但值得注意的信息 | `CODE_AVAILABLE`（正面，有公开代码），GitHub 仓库空/不完整 |
+| Severity | Criterion | Included Gap Types |
+|----------|-----------|--------------------|
+| **CRITICAL** | Blocks tool selection or workflow reconstruction | `MISSING_STEP`, `UNNAMED_TOOL`, `CUSTOM_CODE`, `CONTRADICTORY` |
+| **MODERATE** | The tool is known, but a version/database/parameter is missing and may affect exact reproduction | `UNVERSIONED`, `UNSPECIFIED_DB`, `BOUNDARY_UNCLEAR` |
+| **MINOR** | Small ambiguity that does not affect the main reproduction | `UNSPECIFIED_PARAM` (parameters with little impact) |
+| **INFO** | Information worth noting that does not affect reproduction | `CODE_AVAILABLE` (positive; public code exists), empty/incomplete GitHub repository |
 
 ### 2.3 Specification Tier
 
-综合所有 gap 的严重级别和数量，判定论文 Methods 的完满度：
+Determine the completeness of the paper's Methods from the severity and number of all gaps:
 
 ```
 FULLY_SPECIFIED:
-  - 零个 CRITICAL gap
-  - 零个 MODERATE gap
-  → 工具、版本、关键参数全部写明
-  → 不需要 Level 3 决策，可直接生成脚本
+  - Zero CRITICAL gaps
+  - Zero MODERATE gaps
+  → Tools, versions, and key parameters are all specified
+  → No Level 3 decision is needed; scripts can be generated directly
 
 MOSTLY_SPECIFIED:
-  - 零个 CRITICAL gap
-  - 1-3 个独立的 MODERATE gap
-  → 工具都命名了，部分版本号或数据库版本缺失
-  → 少量 Level 3 问题
+  - Zero CRITICAL gaps
+  - 1–3 independent MODERATE gaps
+  → All tools are named, but some tool or database versions are missing
+  → A small number of Level 3 questions
 
 PARTIALLY_SPECIFIED:
-  - 1-3 个 CRITICAL gap，或 ≥4 个 MODERATE gap
-  → 部分工具未命名，或版本大面积缺失
-  → 需要较多 Level 3 决策
+  - 1–3 CRITICAL gaps, or ≥4 MODERATE gaps
+  → Some tools are unnamed, or versions are missing on a broad scale
+  → Many Level 3 decisions are needed
 
 MINIMALLY_SPECIFIED:
-  - ≥4 个 CRITICAL gap
-  → 工作流中有多个步骤只有模糊描述，或无任何分析细节
-  → 几乎无法自动复现
+  - ≥4 CRITICAL gaps
+  → Multiple workflow steps are described only vaguely, or no analysis details are provided
+  → Automatic reproduction is nearly impossible
 ```
 
-**注意**：MINOR 和 INFO 不参与 Tier 判定。一个 `UNSPECIFIED_PARAM` 即使有多个也不应该把 MOSTLY 降级到 PARTIALLY。
+**Note**: MINOR and INFO gaps do not affect the Tier. Even multiple `UNSPECIFIED_PARAM` gaps should not lower MOSTLY to PARTIALLY.
 
-**代码仓库的升级效应**：如果论文提供了完整的公开代码仓库（且可通过 WebSearch 确认存在并有内容），可以降低 Tier：
-- 有代码仓库 + 原本 PARTIALLY_SPECIFIED → 升级为 MOSTLY_SPECIFIED（代码填补了工具/参数 gap）
-- 声称有代码但仓库空 → 标记 `INFO` gap，不升级
+**Upgrade effect of a code repository**: if the paper provides a complete public code repository (and WebSearch confirms that it exists and has content), the Tier may be improved:
+- Code repository present + originally PARTIALLY_SPECIFIED → upgrade to MOSTLY_SPECIFIED (the code fills tool/parameter gaps)
+- Code is claimed but the repository is empty → mark an `INFO` gap; do not upgrade
 
-### 2.4 输出文件：methods_completeness.md
+### 2.4 Output File: methods_completeness.md
 
 ```markdown
 # Methods Completeness Assessment — <paper_title>
 
 ## Overall Specification Tier: MOSTLY_SPECIFIED
 
-**Summary**: 论文 Methods 总体完整。所有分析步骤的工具名都明确给出，2 个工具缺版本号，1 个参数描述模糊。无 CRITICAL gap。
+**Summary**: The paper's Methods are generally complete. Tool names are explicitly provided for all analysis steps; two tools lack version numbers and one parameter is described ambiguously. There are no CRITICAL gaps.
 
 ## Gap Inventory
 
@@ -375,20 +375,20 @@ MINIMALLY_SPECIFIED:
 
 | ID | Step | Gap Type | Detail | Source | Resolution |
 |----|------|----------|--------|--------|------------|
-| G1 | quality_control | UNVERSIONED | 论文写 "we used fastp" 但未注明版本 | Methods 2.3 | → 触发 Level 3 Q1 |
-| G2 | taxonomic_profiling | UNSPECIFIED_DB | "aligned to mOTU reference" 未说明 mOTU 版本 | Methods 2.5 | → 触发 Level 3 Q2 |
+| G1 | quality_control | UNVERSIONED | The paper says "we used fastp" but does not provide a version | Methods 2.3 | → Trigger Level 3 Q1 |
+| G2 | taxonomic_profiling | UNSPECIFIED_DB | "aligned to mOTU reference" does not specify the mOTU version | Methods 2.5 | → Trigger Level 3 Q2 |
 
 ### MINOR
 
 | ID | Step | Gap Type | Detail | Source |
 |----|------|----------|--------|--------|
-| G3 | alpha_diversity | UNSPECIFIED_PARAM | "Shannon index was calculated" — 未说明是否 rarefied | Methods 2.7 |
+| G3 | alpha_diversity | UNSPECIFIED_PARAM | "Shannon index was calculated"—whether the data were rarefied is not stated | Methods 2.7 |
 
 ### INFO
 
 | ID | Note |
 |----|------|
-| I1 | Code Availability: 论文声明 "code available at https://github.com/xxx" — repo 存在且有内容 |
+| I1 | Code Availability: the paper states "code available at https://github.com/xxx"—the repository exists and contains files |
 
 ## Gap Detection Map
 
@@ -413,10 +413,10 @@ Each gap was detected during one of the three reading passes:
 | Step | Tool | Version | Parameters | DB | Grade | Key Gaps |
 |------|:----:|:-------:|:----------:|:--:|:-----:|----------|
 | quality_control | ✓ | ✓ | ✓ | N/A | **A** | — |
-| host_decontamination | ✓ | ✓ | ✗ | ✗ | **B** | 参数+DB 未指定 |
-| taxonomic_profiling | ✓ | ✗ | ✓ | ✗ | **C** | 版本+DB 未写 |
-| differential_abundance | ✗ | ✗ | ✗ | ✗ | **D** | 工具未命名 |
-| functional_prediction | — | — | — | — | **F** | Methods 未描述 |
+| host_decontamination | ✓ | ✓ | ✗ | ✗ | **B** | Parameters + DB unspecified |
+| taxonomic_profiling | ✓ | ✗ | ✓ | ✗ | **C** | Version + DB not reported |
+| differential_abundance | ✗ | ✗ | ✗ | ✗ | **D** | Tool unnamed |
+| functional_prediction | — | — | — | — | **F** | Not described in Methods |
 
 ### Distribution
 
@@ -426,7 +426,7 @@ A: 6/10   B: 1/10   C: 1/10   D: 1/10   F: 1/10
 
 ### Assessment
 
-[AI 对整体写作质量的评语，聚焦在可操作性上]
+[AI assessment of overall writing quality, focused on actionability]
 
 ### Data Sources
 
@@ -441,122 +441,122 @@ A: 6/10   B: 1/10   C: 1/10   D: 1/10   F: 1/10
 G1 and G2 trigger Level 3 questions for tool version and database version selection.
 ```
 
-### 2.5 特殊场景处理
+### 2.5 Special-case Handling
 
-**没有分析细节的论文**：
+**Papers with no analysis details**:
 ```
-如果 Methods 中完全没有生物信息学分析段落（如纯湿实验、纯临床统计）：
+If Methods contains no bioinformatics-analysis section at all (for example, a purely wet-lab study or purely clinical statistics):
   → data_type = "other"
   → Specification Tier = MINIMALLY_SPECIFIED
-  → Gap Inventory 中注明 "No bioinformatics analysis described"
-  → 不阻止流程继续，但提醒用户
+  → Add "No bioinformatics analysis described" to the Gap Inventory
+  → Do not stop the workflow, but warn the user
 ```
 
-**所有步骤都是 NOT_IN_POOL 的论文**：
+**Papers in which every step is NOT_IN_POOL**:
 ```
-如果论文的分析步骤使用了 pool.yaml 中没有的工具/方法：
-  → 仍然评估 Methods 完满度（评估维度不变）
-  → 但在 Gap Inventory 中为每个 NOT_IN_POOL 步骤标记 "tool not in pool"
-  → 这不是 Methods 的 gap，而是 pool 覆盖范围的 gap
-  → 不参与 Tier 计算
+If the paper's analysis steps use tools/methods absent from pool.yaml:
+  → Still assess Methods completeness (the assessment dimensions do not change)
+  → In the Gap Inventory, mark every NOT_IN_POOL step as "tool not in pool"
+  → This is not a Methods gap; it is a gap in pool coverage
+  → Do not include it in the Tier calculation
 ```
 
 ---
 
 ### 2.6 Writing Clarity Assessment
 
-#### 目标
+#### Objective
 
-评估论文 Methods 的**可操作性**——拿到这篇论文及作者公开的所有资料（正文、补充材料、GitHub），一个合格的生信人员能不能不联系作者就知道每一步怎么做。
+Assess the **actionability** of the paper's Methods: given the paper and all materials the authors have made public (main text, supplementary materials, GitHub), can a competent bioinformatician determine how to perform every step without contacting the authors?
 
-**只评价作者的写作质量，不评价时间因素**：
-- 属于此评估：工具名写了吗、版本号写了吗、参数写了吗、步骤完整吗
-- 不属于此评估：数据库退役、软件版本不可获取（这些是 env-manager 发现的，时间因素）
+**Assess only the authors' writing quality, not time-related factors**:
+- Included in this assessment: Were tool names provided? Were version numbers provided? Were parameters provided? Are the steps complete?
+- Excluded from this assessment: retired databases and unavailable software versions (these are time-related factors discovered by env-manager)
 
-#### 信息边界
+#### Information Boundary
 
-信息源不限位置，只要作者提供的资料里有就算：
+The location of the information does not matter; include it if it appears anywhere in author-provided materials:
 
-| 信息来源 | 纳入方式 |
-|---------|---------|
-| 论文正文 | 三遍阅读中提取 |
-| STAR Methods / 方法表 | 三遍阅读中提取 |
-| 补充材料 | 如果用户提供了 supplementary PDF |
-| GitHub 仓库 | 补充检查时 WebSearch 主动搜索（2.1 节已执行） |
-| Data Availability 段落 | 三遍阅读中提取 |
+| Information Source | How It Is Included |
+|--------------------|--------------------|
+| Main paper | Extracted during the three-pass reading |
+| STAR Methods / methods table | Extracted during the three-pass reading |
+| Supplementary materials | Included if the user provides a supplementary PDF |
+| GitHub repository | Proactively found with WebSearch during the additional check (already run in Section 2.1) |
+| Data Availability section | Extracted during the three-pass reading |
 
-**重要**：GitHub 仓库脚本里的 `conda install fastp=0.23.4` 算"工具+版本都写了"——信息出现在哪里不重要，有没有才重要。
+**Important**: `conda install fastp=0.23.4` in a GitHub repository script counts as "tool and version both provided"—where the information appears does not matter; only whether it is available matters.
 
-#### 4 要素检查
+#### Four-element Check
 
-对每个 canonical step，检查以下 4 个要素：
+For each canonical step, check the following four elements:
 
-| # | 要素 | 含义 | 示例 |
-|---|------|------|------|
-| 1 | **工具身份** | 知道用的是什么工具/软件/包 | fastp / MetaPhlAn / vegan |
-| 2 | **工具版本** | 知道工具的版本号 | fastp 0.23.4 / MetaPhlAn 4.0 |
-| 3 | **关键参数** | 非默认参数是否描述 | min_quality=20, prevalence=10% |
-| 4 | **参考数据库** | 数据库及版本是否说明（有数据库依赖时适用） | SILVA 138, KEGG Release 102 |
+| # | Element | Meaning | Example |
+|---|---------|---------|---------|
+| 1 | **Tool identity** | The tool/software/package used is known | fastp / MetaPhlAn / vegan |
+| 2 | **Tool version** | The tool's version number is known | fastp 0.23.4 / MetaPhlAn 4.0 |
+| 3 | **Key parameters** | Non-default parameters are described | min_quality=20, prevalence=10% |
+| 4 | **Reference database** | The database and its version are stated (when the step depends on a database) | SILVA 138, KEGG Release 102 |
 
-**要素检查规则**：
-- 要素 4（数据库）仅在该步骤有数据库依赖时检查。无数据库依赖的步骤（如 alpha_diversity）跳过此项，标注 N/A
-- 要素 3（关键参数）的阈值：非默认参数才需要写。如果论文说 "default parameters were used" → 视为写了（作者明确声明使用默认值）
-- 如果工具本身没有版本号概念（如一些 R 包的函数如 `vegan::diversity`），版本要素标注 N/A
-- **GitHub 脚本中的命令行参数和版本号等同于正文描述**——效果完全一样
+**Rules for checking elements**:
+- Check element 4 (database) only when the step depends on a database. Skip it for steps with no database dependency (such as alpha_diversity) and mark it N/A
+- Threshold for element 3 (key parameters): only non-default parameters need to be provided. If the paper says "default parameters were used" → treat the element as provided (the authors explicitly declared use of defaults)
+- If the tool itself has no meaningful version concept (for example, some R package functions such as `vegan::diversity`), mark the version element N/A
+- **Command-line parameters and version numbers in GitHub scripts are equivalent to descriptions in the main text**—they have exactly the same effect
 
-#### Step 级判定
+#### Step-level Determination
 
-| 等级 | 含义 | 条件 |
-|------|------|------|
-| **A — 完全可操作** | 照着做就行，不需要猜测任何东西 | 适用要素全齐 |
-| **B — 基本可操作** | 知道工具和版本，参数或数据库部分缺失 | 工具身份 + 版本 ✓，其他有缺失 |
-| **C — 勉强可操作** | 知道用什么工具，不知道版本 | 工具身份 ✓，版本 ✗ |
-| **D — 几乎不可操作** | 大概知道做了什么分析，不知道用什么工具 | 工具身份 ✗ |
-| **F — 缺失** | Results/Figures 明显做了此分析，Methods 完全没提 | MISSING_STEP |
+| Grade | Meaning | Criterion |
+|-------|---------|-----------|
+| **A — Fully actionable** | It can be followed directly; nothing needs to be guessed | All applicable elements are present |
+| **B — Mostly actionable** | The tool and version are known, but some parameters or database information is missing | Tool identity + version ✓; other elements have gaps |
+| **C — Barely actionable** | The tool is known, but its version is not | Tool identity ✓; version ✗ |
+| **D — Nearly unactionable** | The general analysis is known, but the tool is not | Tool identity ✗ |
+| **F — Missing** | Results/Figures clearly show the analysis, but Methods never mentions it | MISSING_STEP |
 
-**N/A**：该步骤不需要此要素时标注不适用（如无数据库依赖 → 数据库要素 N/A）。
+**N/A**: mark an element not applicable when the step does not require it (for example, no database dependency → database element N/A).
 
-**判定示例**：
+**Determination examples**:
 
-| Step | 工具身份 | 版本 | 参数 | 数据库 | 等级 |
+| Step | Tool Identity | Version | Parameters | Database | Grade |
 |------|:---:|:---:|:---:|:---:|:---:|
 | quality_control | fastp ✓ | 0.23.4 ✓ | --qualified_quality_phred 20 ✓ | N/A | **A** |
 | taxonomic_profiling | MetaPhlAn ✓ | ✗ | "default parameters" ✓ | mpa_latest ✗ | **C** |
 | host_decontamination | Bowtie2 ✓ | 2.5.4 ✓ | ✗ | GRCh38 ✗ | **B** |
-| differential_abundance | ✗（只知道做了差异分析） | ✗ | ✗ | N/A | **D** |
+| differential_abundance | ✗ (only the fact that differential analysis was performed is known) | ✗ | ✗ | N/A | **D** |
 | functional_prediction | — | — | — | — | **F** (MISSING_STEP) |
 
-#### 论文级分布汇总
+#### Paper-level Distribution Summary
 
-**不做加权总分**。每个步骤的等级由最差的那个要素决定（要素中有关键缺失就行），论文级别展示分布：
+**Do not calculate a weighted total score.** The grade for each step is determined by its weakest element (one key missing element is enough); summarize the paper as a distribution:
 
 ```
 Writing Clarity Distribution:
   A: 5/10   B: 2/10   C: 2/10   D: 0/10   F: 1/10
 ```
 
-这样的分布比一个抽象总分更有信息量：
-- A 多 = 作者写得很清楚
-- C+D+F 多 = 复现需要大量推测
-- F 存在 = 有步骤 Methods 完全没提到
+This distribution is more informative than an abstract overall score:
+- More A grades = the authors wrote very clearly
+- More C+D+F grades = reproduction requires substantial inference
+- Any F grade = a step is entirely absent from Methods
 
-#### 与 Gap Inventory 和 Specification Tier 的关系
+#### Relationship to the Gap Inventory and Specification Tier
 
-| 评估 | 用途 | 面向 |
-|------|------|------|
-| **Gap Inventory** | 驱动 Level 3 决策，标记具体缺失内容 | pipeline 内部 |
-| **Specification Tier** | 判定 Methods 完满度，决定需要多少 Level 3 问题 | pipeline 内部 |
-| **Writing Clarity** | 评价作者写作质量，积累后可跨论文/跨期刊对比 | 外部分析 |
+| Assessment | Purpose | Audience |
+|------------|---------|----------|
+| **Gap Inventory** | Drive Level 3 decisions and mark specific missing information | Internal pipeline |
+| **Specification Tier** | Determine Methods completeness and how many Level 3 questions are required | Internal pipeline |
+| **Writing Clarity** | Assess authorial writing quality and support future comparisons across papers/journals | External analysis |
 
-三者共享相同数据源（Gap 检测结果），不同视角呈现。
+All three use the same data source (the gap-detection results) but present it from different perspectives.
 
-#### 输出
+#### Outputs
 
-1. **`methods_completeness.md`** — 包含 Writing Clarity 摘要章节
-2. **`step_details.yaml`** — 每步 flags 增加 `clarity_grade` 字段
-3. **`writing_clarity.tsv`** — 独立机器可读文件，用于跨论文统计分析
+1. **`methods_completeness.md`** — includes a Writing Clarity summary section
+2. **`step_details.yaml`** — adds a `clarity_grade` field to the flags for each step
+3. **`writing_clarity.tsv`** — standalone machine-readable file for statistical analysis across papers
 
-**`writing_clarity.tsv` 格式**（TSV，一步一行）：
+**`writing_clarity.tsv` format** (TSV; one row per step):
 
 ```
 journal	step	canonical_name	tool_identity	tool_version	parameters	database	grade	data_sources
@@ -567,46 +567,46 @@ Cell	differential_abundance	differential_abundance	FALSE	FALSE	FALSE	NA	D	paper
 Cell	functional_prediction_16S	functional_prediction	FALSE	FALSE	FALSE	FALSE	F	
 ```
 
-**字段说明**：
+**Field descriptions**:
 
-| 字段 | 说明 |
-|------|------|
-| `journal` | 期刊名称，从 `paper_meta.yaml` 或 PDF 元数据获取 |
-| `step` | step_id（如 `quality_control`） |
-| `canonical_name` | pool.yaml 中的 canonical step 名称 |
-| `tool_identity` | TRUE = 写了工具名，FALSE = 没写 |
-| `tool_version` | TRUE = 写了版本，FALSE = 没写，NA = 该工具无版本概念 |
-| `parameters` | TRUE = 非默认参数写明了（或明确声明使用默认值），FALSE = 缺参数 |
-| `database` | TRUE = 数据库+版本写明了，FALSE = 缺数据库信息，NA = 无数据库依赖 |
+| Field | Description |
+|-------|-------------|
+| `journal` | Journal name, obtained from `paper_meta.yaml` or PDF metadata |
+| `step` | step_id (for example, `quality_control`) |
+| `canonical_name` | Canonical step name in pool.yaml |
+| `tool_identity` | TRUE = tool name provided; FALSE = not provided |
+| `tool_version` | TRUE = version provided; FALSE = not provided; NA = the tool has no version concept |
+| `parameters` | TRUE = non-default parameters are provided (or use of defaults is explicitly declared); FALSE = parameters are missing |
+| `database` | TRUE = database + version provided; FALSE = database information missing; NA = no database dependency |
 | `grade` | A / B / C / D / F |
-| `data_sources` | 信息主要来源：`paper` / `github` / `supplementary` / 空（完全没找到信息） |
+| `data_sources` | Primary information source: `paper` / `github` / `supplementary` / empty (no information found) |
 
-**journal 字段获取**：
-- 优先从 PDF 的期刊元数据提取
-- 如果没有期刊元数据 → 写 `unknown`
-- 该字段在文件头（首列），每行一致
+**Obtaining the `journal` field**:
+- Prefer journal metadata extracted from the PDF
+- If the PDF has no journal metadata → write `unknown`
+- This field appears first in the header and has the same value in every row
 
-**statistical usage**：
+**Statistical usage**:
 ```bash
-# 按期刊统计 A/B/C/D/F 分布
+# Summarize the A/B/C/D/F distribution by journal
 cat */writing_clarity.tsv | awk '{print $1,$8}' | sort | uniq -c | ...
 
-# 按 canonical step 统计
+# Summarize by canonical step
 awk '{print $3,$8}' */writing_clarity.tsv | sort | uniq -c | ...
 ```
 
 ---
 
-## 三、步骤映射：AI 主导 + pool.yaml 约束
+## 3. Step Mapping: AI-led + pool.yaml Constraints
 
-**核心原则：AI 根据论文上下文语义理解判断每个分析步骤对应的 canonical step，但 canonical_name 必须从 pool.yaml 的 tools section 中选取。**
+**Core principle: The AI determines which canonical step corresponds to each analysis step through semantic understanding of the paper's context, but canonical_name must be selected from the tools section of pool.yaml.**
 
-### 3.0 canonical_name 取值规则（强制）
+### 3.0 canonical_name Value Rules (Mandatory)
 
 ```
-canonical_name 必须等于 pool.yaml tools section 中存在的 key。
+canonical_name must equal a key that exists in the tools section of pool.yaml.
 
-pool.yaml 中可用的 canonical step key:
+Canonical step keys available in pool.yaml:
   quality_control, host_decontamination,
   taxonomic_profiling_16S, taxonomic_profiling_SMG,
   functional_profiling, functional_prediction_16S,
@@ -617,96 +617,96 @@ pool.yaml 中可用的 canonical step key:
   network_analysis, multi_omics_integration,
   functional_enrichment
 
-如果论文步骤无法匹配任何 pool key:
-  → canonical_name 设为 NOT_IN_POOL
-  → 在 reason 中说明该步骤的用途
-  → 后续子 skill 会对 NOT_IN_POOL 做跳过处理
+If a paper step cannot be matched to any pool key:
+  → Set canonical_name to NOT_IN_POOL
+  → Explain the purpose of that step in reason
+  → Downstream sub-skills will skip NOT_IN_POOL steps
 
-如果论文步骤可匹配多个 pool key (如既可能是 taxonomic_profiling_16S 又可能是 taxonomic_profiling_SMG):
-  → 根据 data_type 选择正确的变体
-  → 16S 数据 → taxonomic_profiling_16S
-  → SMG 数据 → taxonomic_profiling_SMG
+If a paper step can match multiple pool keys (for example, either taxonomic_profiling_16S or taxonomic_profiling_SMG):
+  → Select the correct variant based on data_type
+  → 16S data → taxonomic_profiling_16S
+  → SMG data → taxonomic_profiling_SMG
 ```
 
-### 3.1 步骤归类原则：按数据变换，不按工具名
+### 3.1 Step-classification Principle: By Data Transformation, Not Tool Name
 
-**核心原则：一个步骤 = 对数据的一次独立变换。** 判断标准不是"用了什么工具"，而是"数据从什么变成了什么"。
+**Core principle: one step = one independent transformation of the data.** The criterion is not "which tool was used," but "what did the data change from and into?"
 
 ```
-原始reads →(QC)→ 干净reads →(ASV推断/OTU聚类)→ feature表 →(物种注释)→ 物种丰度表 →(多样性)→ 多样性指数 →(差异分析)→ 显著taxa
+Raw reads →(QC)→ clean reads →(ASV inference/OTU clustering)→ feature table →(taxonomic annotation)→ taxon-abundance table →(diversity)→ diversity index →(differential analysis)→ significant taxa
 ```
 
-**具体规则：**
+**Specific rules:**
 
-1. **ASV/OTU 推断 ≠ 物种注释**：
-   - DADA2, deblur, UNOISE, UPARSE 等做的是"序列去噪/去嵌合体/聚类"，数据从 reads 变成 ASV/OTU 表
-   - QIIME2 feature-classifier, RDP Classifier, Kraken2, MetaPhlAn 做的是"给序列/ASV 分配分类标签"，数据从 ASV 表变成带物种注释的丰度表
-   - 即使 DADA2 通过 QIIME2 插件调用，它仍然是 ASV 推断步骤，不是 Taxonomy 步骤
-   - SILVA/GreenGenes 等数据库只服务于物种注释步骤，与 ASV 推断步骤无关
+1. **ASV/OTU inference ≠ taxonomic annotation**:
+   - DADA2, deblur, UNOISE, UPARSE, and similar tools perform "sequence denoising/chimera removal/clustering," transforming reads into an ASV/OTU table
+   - QIIME2 feature-classifier, RDP Classifier, Kraken2, and MetaPhlAn "assign taxonomic labels to sequences/ASVs," transforming an ASV table into a taxonomically annotated abundance table
+   - Even when DADA2 is invoked through a QIIME2 plugin, it remains an ASV-inference step, not a Taxonomy step
+   - Databases such as SILVA/GreenGenes serve only the taxonomic-annotation step and are unrelated to ASV inference
 
-2. **平台工具按功能展开**：
-   - QIIME2 / mothur 是平台，内部包含多个独立的数据变换
-   - 论文描述 QIIME2 做了 DADA2 去噪 → 计为 ASV 推断步骤
-   - 同一论文描述 QIIME2 做了物种分类 → 计为独立的 Taxonomy 步骤
-   - 两个步骤的输入输出不同，要分开计数
+2. **Expand platform tools by function**:
+   - QIIME2 / mothur are platforms that contain multiple independent data transformations
+   - If the paper describes DADA2 denoising in QIIME2 → count it as an ASV-inference step
+   - If the same paper describes taxonomic classification in QIIME2 → count it as a separate Taxonomy step
+   - The two steps have different inputs and outputs and must be counted separately
 
-3. **内部依赖不独立成步**：
-   - 工具 A 内部调用工具 B 作为引擎 → B 不独立成步
-   - MetaPhlAn 内部调用 Bowtie2 → Bowtie2 不单独计数
-   - 判断信号：论文只说"用 MetaPhlAn"而没有单独描述 Bowtie2 的参数和输入输出
+3. **Do not treat internal dependencies as independent steps**:
+   - Tool A internally invokes tool B as an engine → tool B is not an independent step
+   - MetaPhlAn internally invokes Bowtie2 → do not count Bowtie2 separately
+   - Detection signal: the paper says only "we used MetaPhlAn" and does not independently describe Bowtie2's parameters and inputs/outputs
 
-4. **通用判别流程**（适用于任何未知工具组合）：
+4. **General decision process** (applicable to any unfamiliar combination of tools):
    ```
-   问自己三个问题:
-     Q1: 这个工具对数据做了什么变换？（输入是什么，输出变成了什么？）
-     Q2: 这个变换和上一步的变换是同一类操作还是不同类操作？
-     Q3: 如果不同类，是否有独立的输入、独立的参数、独立的输出？
+   Ask three questions:
+     Q1: What transformation does this tool apply to the data? (What is the input, and what does the output become?)
+     Q2: Is this transformation the same type of operation as the preceding transformation, or a different one?
+     Q3: If different, does it have an independent input, independent parameters, and an independent output?
    
-   如果 Q3 三个都是"是" → 独立成步
-   如果 Q2 是"同一类" → 可以合并（如 FastQC+MultiQC 都是质量评估）
-   如果该工具只是另一工具的内部引擎 → 不独立成步
+   If all three parts of Q3 are "yes" → make it an independent step
+   If Q2 is "the same type" → the operations may be merged (for example, FastQC+MultiQC are both quality assessment)
+   If the tool is only the internal engine of another tool → do not make it an independent step
    ```
 
-### 3.3 工具名称仅作辅助
+### 3.3 Tool Names Are Only Supporting Evidence
 
-论文中使用的工具名称是映射的起点，但同一个工具可能对应不同用途：
+The names of tools used in the paper are the starting point for mapping, but the same tool may serve different purposes:
 
 ```
 "we used Bowtie2 to align reads to the human genome"       → host_decontamination
-"MetaPhlAn uses Bowtie2 internally for marker alignment"   → 不单独列 step（内部依赖）
+"MetaPhlAn uses Bowtie2 internally for marker alignment"   → do not list as a separate step (internal dependency)
 ```
 
-AI 需要区分**独立分析步骤**和**工具内部依赖**。
+The AI must distinguish **independent analysis steps** from **internal tool dependencies**.
 
 ---
 
-## 四、工具关系处理
+## 4. Handling Tool Relationships
 
-### 4.1 分析阶段 vs 数据处理阶段
+### 4.1 Analysis Stage vs Data-processing Stage
 
-| 阶段类型 | 包含步骤 | 多工具策略 | 冲突策略 |
-|----------|---------|-----------|---------|
-| **数据处理** | quality_control, host_decontamination, taxonomic_profiling, functional_profiling, assembly, gene_prediction, gene_clustering, gene_annotation | **严格一对一**：每个 step 只选一个 primary tool | 出现多个工具 → Level 3 询问，AI 推荐 |
-| **数据分析** | alpha_diversity, beta_diversity, differential_abundance, machine_learning, batch_correction, strain_profiling, multi_omics_integration | **可并行**：允许多个工具并列 | Methods/Results 不一致 → 都做，报告对比呈现 |
+| Stage Type | Included Steps | Multiple-tool Strategy | Conflict Strategy |
+|------------|----------------|------------------------|-------------------|
+| **Data processing** | quality_control, host_decontamination, taxonomic_profiling, functional_profiling, assembly, gene_prediction, gene_clustering, gene_annotation | **Strictly one-to-one**: select only one primary tool for each step | Multiple tools appear → ask a Level 3 question and provide an AI recommendation |
+| **Data analysis** | alpha_diversity, beta_diversity, differential_abundance, machine_learning, batch_correction, strain_profiling, multi_omics_integration | **May run in parallel**: multiple tools may coexist | Methods/Results inconsistency → run all tools and present a comparison in the report |
 
-**原因**：数据处理阶段的输出是下游输入，不可分割；分析阶段消耗低（token 和时间），并行运行成本可控。
+**Reason**: output from a data-processing stage becomes downstream input and cannot be split; analysis stages consume few resources (tokens and time), so the cost of running them in parallel is manageable.
 
-### 4.2 一工具对多步
+### 4.2 One Tool Across Multiple Steps
 
-同一个工具在不同上下文中承担不同 canonical step：
+The same tool may serve different canonical steps in different contexts:
 
-- Bowtie2 → host_decontamination（独立移除宿主 reads）或内部依赖（MetaPhlAn 调用）
-- QIIME2 → 平台级工具，需展开为 quality_control + taxonomic_profiling_16S + alpha_diversity + beta_diversity
-- MEGAHIT → 只能是 assembly，不会是其他
+- Bowtie2 → host_decontamination (independent removal of host reads) or an internal dependency (invoked by MetaPhlAn)
+- QIIME2 → platform-level tool that must be expanded into quality_control + taxonomic_profiling_16S + alpha_diversity + beta_diversity
+- MEGAHIT → can only be assembly, never another step
 
-AI 根据**论文描述的上下文**和**pool.yaml 中的 tool_metadata**综合判断。
+The AI decides by combining **the context of the paper's description** with **tool_metadata in pool.yaml**.
 
-#### 4.2.1 平台级工具展开规则
+#### 4.2.1 Rules for Expanding Platform-level Tools
 
-平台级工具（如 QIIME2, mothur, metaWRAP）需要通过 AI 判断其内部功能对应哪些 canonical step，然后展开为多个独立 step。
+For platform-level tools such as QIIME2, mothur, and metaWRAP, the AI must determine which canonical steps their internal functions represent and expand them into multiple independent steps.
 
 ```yaml
-# pool.yaml 中 tool_metadata 示例
+# Example tool_metadata in pool.yaml
 QIIME2:
   type: platform
   expands_to:
@@ -718,33 +718,33 @@ QIIME2:
 metaWRAP:
   type: platform
   internal_tools: [CheckM, MEGAHIT, CONCOCT, MaxBin2, MetaBAT2]
-  note: "内部工具不在 canonical workflow 中单独列 step"
+  note: "Do not list internal tools as separate steps in the canonical workflow"
 ```
 
-### 4.3 内部依赖不单独列 step
+### 4.3 Do Not List Internal Dependencies as Separate Steps
 
-如果一个工具在论文里的角色是另一个工具的**内部依赖**，则不单独列 step：
+If a tool's role in the paper is to act as an **internal dependency** of another tool, do not list it as a separate step:
 
-- MetaPhlAn 内部调用 Bowtie2 → 不是独立 host_decontamination step
-- metaWRAP 内部调用 CheckM → 不是独立 step
-- HUMAnN 内部调用 DIAMOND → 不是独立 gene_annotation step
+- MetaPhlAn internally invokes Bowtie2 → not an independent host_decontamination step
+- metaWRAP internally invokes CheckM → not an independent step
+- HUMAnN internally invokes DIAMOND → not an independent gene_annotation step
 
-AI 需要判断：这个工具是被用户显式调用作为分析步骤，还是被动地被另一个工具调用？
+The AI must determine whether the tool is invoked explicitly by the user as an analysis step or invoked passively by another tool.
 
 ---
 
-## 五、Methods vs Results 不一致处理
+## 5. Handling Methods vs Results Inconsistencies
 
-### 5.1 检测方式
+### 5.1 Detection
 
-在第三遍阅读时，AI 显式对比：
-1. Methods 中出现的所有工具名
-2. Results + Figure Legends 中出现的所有工具名
-3. 做 diff，标记不一致
+During the third reading pass, the AI explicitly compares:
+1. All tool names appearing in Methods
+2. All tool names appearing in Results + Figure Legends
+3. Compute the diff and mark inconsistencies
 
-### 5.2 按阶段分类处理
+### 5.2 Handle by Stage
 
-**数据处理阶段不一致 → Level 3 询问，AI 推荐：**
+**Data-processing inconsistency → Level 3 question with an AI recommendation:**
 
 ```markdown
 ## ⚠️ Conflict: taxonomic_profiling tool mismatch
@@ -762,75 +762,75 @@ profiling in this context.
 **Select**: [ ] MetaPhlAn 4.0 (AI recommended) / [ ] Kraken2 / [ ] Both
 ```
 
-**数据分析阶段不一致 → 都做，报告对比：**
+**Data-analysis inconsistency → run all tools and compare them in the report:**
 
-生成脚本时两个工具都生成，execution-engine 串行运行所有变体，report-analyzer 对比呈现两种结果。
+Generate scripts for both tools; execution-engine runs all variants sequentially, and report-analyzer presents a comparison of the results.
 
-### 5.3 Results 有但 Methods 没提的分析
+### 5.3 Analyses Present in Results but Absent from Methods
 
-如果 Results 中有明显的分析方法痕迹（如 LEfSe 图、随机森林 ROC），但 Methods 完全没描述：
-- **数据分析阶段** → 直接加入，标记为 `source: INFERRED`，参数用默认值
-- **数据处理阶段** → Level 3 询问用户是否加入
-
----
-
-## 六、推断规则：AI 灵活推断
-
-**核心原则：AI 根据论文的样本类型、实验设计、数据来源和核心 claims，灵活推断哪些步骤虽然论文没提但必须做。不依赖硬编码规则表。**
-
-### 6.1 推断维度
-
-AI 在做推断时需要考虑以下维度：
-
-| 维度 | 示例 | 影响 |
-|------|------|------|
-| 样本类型 | 粪便 / 皮肤 / 口腔 / 血液 / 组织 / 土壤 / 海洋 | 宿主 DNA 占比差异巨大，影响 host_decontamination 推断 |
-| 宿主类型 | human / mouse / rat / pig / primate / livestock / none | 是否有宿主 DNA 需要去除 |
-| 数据类型 | 16S / SMG / multi_omics / metabolomics | 决定可选的分析步骤集合 |
-| 实验设计 | case-control / longitudinal / cross-sectional / multi-cohort | 影响差异分析和多样性分析的推断 |
-| 核心 claims | 论文主要发现了什么 | 推断哪些分析是必要的支撑步骤 |
-
-### 6.2 推断示例（非穷举，AI 自行判断）
-
-- `quality_control`：原始测序数据一律推断为必须
-- `host_decontamination`：根据宿主+样本类型+数据类型综合判断（粪便 SMG 宿主 DNA<1% 但社区惯例仍做；皮肤 SMG 宿主 DNA>90% 强制做；16S 引物特异原则上不做；土壤/海洋不做）
-- `taxonomic_profiling`：微生物组研究核心步骤，有测序数据就推断
-- `alpha_diversity` / `beta_diversity`：根据论文核心 claims 判断是否需要。如果 claims 完全不涉及多样性，可以不推断
-- `differential_abundance`：有分组比较设计 → 推断
-- `functional_profiling`：SMG 数据 + 论文讨论了功能相关发现 → 推断
-- `gene_prediction`：有 assembly → 推断
-- `functional_enrichment`：有 functional_profiling + 有组间差异 → 推断
-
-### 6.3 来源标记
-
-每个推断步骤必须标记：
-- `source: INFERRED` — 论文未提及，但数据处理逻辑强制要求
-- `source: EXPLICIT` — 论文 Methods 中明确描述
-- `source: NOT_MENTIONED_OPTIONAL` — 论文未提及也非必须，生成脚本但不运行（用户可选开启）
+If Results contains clear evidence of an analysis method (for example, a LEfSe plot or random-forest ROC) that Methods never describes:
+- **Data-analysis stage** → add it directly, mark it `source: INFERRED`, and use default parameters
+- **Data-processing stage** → ask the user through Level 3 whether to add it
 
 ---
 
-## 七、step_details.yaml 完整 Schema
+## 6. Inference Rules: Flexible AI Inference
 
-### 8.1 字段说明
+**Core principle: Based on the paper's sample type, experimental design, data source, and core claims, the AI flexibly infers which steps are required even though the paper does not mention them. Do not rely on a hardcoded rule table.**
+
+### 6.1 Inference Dimensions
+
+When making inferences, the AI must consider the following dimensions:
+
+| Dimension | Examples | Impact |
+|-----------|----------|--------|
+| Sample type | Feces / skin / oral cavity / blood / tissue / soil / marine | Host-DNA proportion differs enormously and affects the host_decontamination inference |
+| Host type | human / mouse / rat / pig / primate / livestock / none | Whether host DNA must be removed |
+| Data type | 16S / SMG / multi_omics / metabolomics | Determines the set of candidate analysis steps |
+| Experimental design | case-control / longitudinal / cross-sectional / multi-cohort | Affects inference of differential and diversity analyses |
+| Core claims | The paper's principal findings | Determines which analyses are necessary supporting steps |
+
+### 6.2 Inference Examples (Non-exhaustive; AI Decides)
+
+- `quality_control`: always infer as required for raw sequencing data
+- `host_decontamination`: decide from the combination of host + sample type + data type (fecal SMG usually has <1% host DNA, but community practice still removes it; skin SMG often has >90% host DNA, so removal is mandatory; 16S generally does not require it because of primer specificity; soil/marine samples do not require it)
+- `taxonomic_profiling`: core step in microbiome research; infer it whenever sequencing data are present
+- `alpha_diversity` / `beta_diversity`: infer based on the paper's core claims. If the claims do not concern diversity at all, these steps need not be inferred
+- `differential_abundance`: infer when the design includes group comparisons
+- `functional_profiling`: infer for SMG data when the paper discusses function-related findings
+- `gene_prediction`: infer when assembly is present
+- `functional_enrichment`: infer when functional_profiling is present and there are between-group differences
+
+### 6.3 Source Labels
+
+Every inferred step must be labeled as one of the following:
+- `source: INFERRED` — not mentioned in the paper, but required by data-processing logic
+- `source: EXPLICIT` — explicitly described in the paper's Methods
+- `source: NOT_MENTIONED_OPTIONAL` — neither mentioned nor required; generate a script but do not run it (the user may enable it)
+
+---
+
+## 7. Complete step_details.yaml Schema
+
+### 8.1 Field Descriptions
 
 ```yaml
 steps:
-  - step_id: quality_control             # canonical step ID (对应 pool.yaml)
+  - step_id: quality_control             # Canonical step ID (maps to pool.yaml)
     canonical_name: quality_control
     source: EXPLICIT                     # EXPLICIT | INFERRED | NOT_MENTIONED_OPTIONAL
     confidence: HIGH                     # HIGH | MEDIUM | LOW
     phase: data_processing               # data_processing | data_analysis
 
-    # --- 工具信息 ---
+    # --- Tool information ---
     tools:
       primary:
         name: fastp
         version: "0.23.4"
         version_source: EXPLICIT         # EXPLICIT | INFERRED | NOT_SPECIFIED
-      parallel: []                       # 分析阶段可并行的工具列表
+      parallel: []                       # List of tools that may run in parallel during the analysis stage
 
-    # --- 参数信息 (仅提取论文明确写的非默认参数) ---
+    # --- Parameter information (extract only non-default parameters explicitly stated in the paper) ---
     parameters:
       - name: "--qualified_quality_phred"
         value: "20"
@@ -844,18 +844,18 @@ steps:
         source: EXPLICIT
         citation_context: "reads shorter than 75 bp were discarded"
 
-    # 如果论文说 "using default parameters" → parameters: [] 留空
+    # If the paper says "using default parameters" → leave parameters: [] empty
 
-    # --- 数据库依赖 ---
+    # --- Database dependencies ---
     databases:
-      - name: human_GRCh38               # 对应 databases.yaml 中的 key
+      - name: human_GRCh38               # Maps to a key in databases.yaml
         version_source: NOT_SPECIFIED    # EXPLICIT | DEFAULT | NOT_SPECIFIED
-        version_used: null               # 论文指定版本，null = 用 databases.yaml 默认
+        version_used: null               # Version specified by the paper; null = use the default in databases.yaml
         citation_context: "reads were aligned to the human reference genome (GRCh38)"
 
-    # --- 输入输出 ---
+    # --- Inputs and outputs ---
     inputs:
-      - from_step: null                  # null = raw_data, 否则填 step_id
+      - from_step: null                  # null = raw_data; otherwise use a step_id
         expected_files: "*.fastq.gz"
         mode: PE                         # PE | SE | either
     outputs:
@@ -864,109 +864,109 @@ steps:
       - file_pattern: "{sample}_fastp_R2.fastq.gz"
         content_type: "quality-filtered paired-end reads"
 
-    # --- 执行元数据 ---
+    # --- Execution metadata ---
     execution:
       estimated_cpu: 4
       estimated_memory_gb: 8
       estimated_runtime_per_sample_min: 10
       requires_gpu: false
-      parallelizable: true               # 多样本可并行
+      parallelizable: true               # Multiple samples can run in parallel
       stage: data_processing             # data_processing | data_analysis
 
-    # --- 论文引用上下文 ---
+    # --- Paper citation context ---
     paper_context:
       methods_quote: "Raw reads were quality filtered using fastp v0.23.4 with default parameters"
       methods_section: "2.3 Quality control and host decontamination"
       results_mentions: []
       confidence: HIGH
 
-    # --- 问题标记 ---
+    # --- Issue flags ---
     flags:
       has_methods_results_conflict: false
       missing_version: false
       triggered_level3: false
       is_parallel_analysis: false
-      is_nested_tool: false              # true = 这个工具是另一工具的依赖，不独立列 step
+      is_nested_tool: false              # true = this tool is a dependency of another tool; do not list it as an independent step
       clarity_grade: A                   # Writing Clarity Assessment: A/B/C/D/F
 ```
 
-### 8.2 置信度判定
+### 8.2 Confidence Determination
 
-| 置信度 | 条件 | 处理 |
-|--------|------|------|
-| **HIGH** | 论文明确写了工具名+版本+参数 | 直接采纳，不询问 |
-| **MEDIUM** | 论文提了工具名但版本/参数模糊，或 AI 推断 | 正常采纳，记录 warning |
-| **LOW** | 论文描述模糊，或 Methods/Results 冲突无法解决，或工具只靠 AI 知识补充 | **触发 Level 3 确认** |
+| Confidence | Condition | Handling |
+|------------|-----------|----------|
+| **HIGH** | The paper explicitly gives the tool name + version + parameters | Accept directly; do not ask |
+| **MEDIUM** | The paper names the tool but its version/parameters are vague, or the step is AI-inferred | Accept normally and record a warning |
+| **LOW** | The paper's description is ambiguous, an unresolvable Methods/Results conflict exists, or the tool is supplied only from AI knowledge | **Trigger Level 3 confirmation** |
 
-置信度阈值设置宽松：只有真正不确定时才触发 Level 3。大部分推断步骤即使没有版本号也属于 MEDIUM，不需要询问。
+Keep the confidence threshold permissive: trigger Level 3 only when there is genuine uncertainty. Most inferred steps remain MEDIUM even when no version is available and do not require a question.
 
 ---
 
-## 八、Biological Claims 提取
+## 8. Biological Claims Extraction
 
-### 8.1 两级分类
+### 8.1 Two-level Classification
 
-| 级别 | 含义 | 判定 |
-|------|------|------|
-| **CORE** | 核心主张，与论文标题/摘要直接相关，有统计支持。如果被推翻则论文结论动摇。 | 必须验证 |
-| **SUPPORTING** | 支持性观察，描述性/探索性发现。偏差可以有合理解释。 | 尽量验证 |
+| Level | Meaning | Requirement |
+|-------|---------|-------------|
+| **CORE** | Central claim directly related to the paper's title/abstract and supported statistically. If overturned, the paper's conclusion is undermined. | Must be verified |
+| **SUPPORTING** | Supporting observation or descriptive/exploratory finding. Discrepancies may have a reasonable explanation. | Verify when possible |
 
-BACKGROUND（领域常识，如 "SCFAs are produced by gut bacteria"）不提取。
+Do not extract BACKGROUND statements (domain knowledge such as "SCFAs are produced by gut bacteria").
 
-### 8.2 判定维度
+### 8.2 Classification Dimensions
 
-| 维度 | CORE | SUPPORTING |
-|------|:----:|:----------:|
-| 与论文标题/摘要直接相关 | ✅ | 间接相关 |
-| 有统计检验（P/FDR/效应量） | ✅ 通常 | 可能有 |
-| 有效应方向（增减/正负） | ✅ | ✅ |
-| 可被数据量化验证 | ✅ | ✅ |
-| 出现在 Results 核心部分 | ✅ | ✅ |
-| 出现在 Introduction/Discussion | 罕见 | 偶尔 |
+| Dimension | CORE | SUPPORTING |
+|-----------|:----:|:----------:|
+| Directly related to the paper's title/abstract | ✅ | Indirectly related |
+| Has a statistical test (P/FDR/effect size) | ✅ Usually | Possibly |
+| Has an effect direction (increase/decrease, positive/negative) | ✅ | ✅ |
+| Can be verified quantitatively from the data | ✅ | ✅ |
+| Appears in the central Results sections | ✅ | ✅ |
+| Appears in the Introduction/Discussion | Rarely | Occasionally |
 
-### 8.3 负向结果同样重要
+### 8.3 Negative Findings Are Equally Important
 
-论文中的 null result 必须作为 claim 提取：
+Null results in the paper must also be extracted as claims:
 
 > "No significant difference was observed in genus-level beta diversity between groups"
 
-复现时如果跑出来显著差异 → 重要的不一致信号，报告时标红。
+If reproduction yields a significant difference → this is an important inconsistency signal and must be highlighted in red in the report.
 
-### 8.4 提取格式
+### 8.4 Extraction Format
 
 ```markdown
 ## CORE CLAIMS
 
-### CC1: [简短标题]
-- **Statement**: [论文原句或精炼概括]
+### CC1: [Short title]
+- **Statement**: [Original sentence from the paper or concise paraphrase]
 - **Type**: CORE
-- **Statistical evidence**: [统计方法、P 值、效应量]
-- **Direction**: [效应方向]
+- **Statistical evidence**: [Statistical method, P value, effect size]
+- **Direction**: [Effect direction]
 - **Related figures**: [Figure X, Table Y]
-- **Verification dimensions**: [需要验证的 canonical step(s)]
+- **Verification dimensions**: [Canonical step(s) that must be verified]
 
 ## SUPPORTING OBSERVATIONS
 
-### SO1: [简短标题]
-- **Statement**: [论文原句或精炼概括]
+### SO1: [Short title]
+- **Statement**: [Original sentence from the paper or concise paraphrase]
 - **Type**: SUPPORTING
-- **Statistical evidence**: [统计方法]
-- **Direction**: [效应方向]
+- **Statistical evidence**: [Statistical method]
+- **Direction**: [Effect direction]
 - **Related figures**: [Figure X]
-- **Verification dimensions**: [需要验证的 step(s)]
+- **Verification dimensions**: [Step(s) that must be verified]
 ```
 
-### 8.5 数量
+### 8.5 Quantity
 
-不设上限。有多少 claim 就提取多少。一篇典型的微生物组论文通常有 5-15 个 CORE claims 和若干 SUPPORTING observations。
+Set no upper limit. Extract every claim present. A typical microbiome paper usually has 5–15 CORE claims and several SUPPORTING observations.
 
 ---
 
-## 九、补充材料处理
+## 9. Handling Supplementary Materials
 
-### 9.1 默认行为
+### 9.1 Default Behavior
 
-跳过补充材料。但在第一遍结构扫描时检测正文中的补充材料引用（如 "Supplementary Table S1"、"Figure S3"），并在输出中提醒用户：
+Skip supplementary materials. However, during the first-pass structural scan, detect references in the main text to supplementary content (such as "Supplementary Table S1" or "Figure S3") and notify the user in the output:
 
 ```markdown
 ## Supplementary Materials Detected
@@ -981,47 +981,47 @@ database versions, analysis methods), consider providing the supplementary
 PDF for a more complete extraction.
 ```
 
-### 9.2 用户提供补充材料后
+### 9.2 After the User Provides Supplementary Materials
 
-- **无冲突的参数补充**（如正文没提的某个参数在补充材料中出现）→ 直接合并，不询问
-- **有冲突的关键步骤**（如正文说 MetaPhlAn 4，补充材料说 Kraken2）→ AI 推荐 + 用户确认
-- **补充材料引入新步骤**（如正文没提的功能分析在补充材料中做了）→ 直接加入工作流
-
----
-
-## 十、Level 3 决策队列
-
-从提取过程中收集需要人工决策的问题，输出到 `level3_queue.md`。
-
-### 10.1 触发条件
-
-- 置信度为 LOW 的 step
-- Methods/Results 工具冲突（数据处理阶段）
-- 多工具选择无法判断
-- 补充材料与正文冲突
-- 数据处理阶段工具缺失（论文提了但 AI 不确定对应哪个工具）
-
-### 10.2 输出格式
-
-遵循 `specs/LEVEL3_DECISIONS.md` 的交互格式。每个问题必须有 AI 推荐答案。
+- **Non-conflicting parameter additions** (for example, a parameter absent from the main text appears in the supplement) → merge directly without asking
+- **Conflicting critical steps** (for example, the main text says MetaPhlAn 4 while the supplement says Kraken2) → AI recommendation + user confirmation
+- **New steps introduced by the supplement** (for example, functional analysis absent from the main text appears in the supplement) → add directly to the workflow
 
 ---
 
-## 十二、设计规范
+## 10. Level 3 Decision Queue
 
-- specs/SUB_SKILL_PROTOCOL.md — 子 skill 数据协议、workdir schema、返回格式
-- specs/LEVEL3_DECISIONS.md — Level 3 决策交互格式
+Collect questions requiring human decisions during extraction and write them to `level3_queue.md`.
 
-## 配置文件参考
+### 10.1 Trigger Conditions
 
-- pool.yaml — 工具版本池、canonical step 定义、tool_metadata
-- databases.yaml — 参考数据库路径配置
+- A step has LOW confidence
+- Methods/Results tool conflict (data-processing stage)
+- A choice among multiple tools cannot be resolved
+- Supplementary materials conflict with the main text
+- A tool is missing at the data-processing stage (the paper mentions the step, but the AI cannot determine which tool it maps to)
+
+### 10.2 Output Format
+
+Follow the interactive format in `specs/LEVEL3_DECISIONS.md`. Every question must include an AI-recommended answer.
 
 ---
 
-## extract_auto 返回协议
+## 12. Design Rules
 
-仅当 `action=extract_auto` 时返回此精简 JSON（供 batch-surveyor 解析）。`action=extract` 返回标准 SUB_SKILL_PROTOCOL.md 格式。
+- specs/SUB_SKILL_PROTOCOL.md — sub-skill data protocol, workdir schema, and return format
+- specs/LEVEL3_DECISIONS.md — Level 3 decision-interaction format
+
+## Configuration File References
+
+- pool.yaml — tool-version pool, canonical-step definitions, tool_metadata
+- databases.yaml — reference-database path configuration
+
+---
+
+## extract_auto Return Protocol
+
+Return this concise JSON only when `action=extract_auto` (for parsing by batch-surveyor). `action=extract` returns the standard SUB_SKILL_PROTOCOL.md format.
 
 ```json
 {
@@ -1063,15 +1063,15 @@ PDF for a more complete extraction.
 }
 ```
 
-字段说明：
+Field descriptions:
 
-| 字段 | 来源 | 说明 |
-|------|------|------|
-| `paper_meta.*` | 正文提取 + 文件名 | host 从 Methods 样本描述提取；accession_type 用 NONE 不用 NOT_FOUND |
-| `workflow.*` | step_details.yaml | 文本化的分析 pipeline 摘要 |
-| `assessment.*` | methods_completeness.md | 所有计数改为密度/描述，带总步数分母 |
-| `data.*` | Data Availability 段 | 数据可获取性一句话 |
-| `claims.*` | claims.md | claim 统计文字 |
-| `level3.*` | level3_queue.md | Level 3 密度描述 |
+| Field | Source | Description |
+|-------|--------|-------------|
+| `paper_meta.*` | Main-text extraction + filename | Extract host from the Methods sample description; use NONE rather than NOT_FOUND for accession_type |
+| `workflow.*` | step_details.yaml | Textual summary of the analysis pipeline |
+| `assessment.*` | methods_completeness.md | Express all counts as densities/descriptions with the total number of steps as denominator |
+| `data.*` | Data Availability section | One-sentence description of data availability |
+| `claims.*` | claims.md | Textual claim count |
+| `level3.*` | level3_queue.md | Level 3 density description |
 | `reproducibility_verdict` | AI synthesis | One English sentence summarizing reproducibility |
-| `status` / `error` | 整体 | ok 或 error + 错误类型 |
+| `status` / `error` | Overall | ok, or error + error type |
