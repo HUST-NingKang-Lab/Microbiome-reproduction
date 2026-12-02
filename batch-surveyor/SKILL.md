@@ -29,11 +29,10 @@ workdir/batch_checkpoint.json
 ```
 1. Do not ask for raw_data_path / metadata_path / cpu (all default to null in batch mode)
 
-2. Check whether batch_checkpoint.json exists → resume from the checkpoint
+2. Recover any pending result write; read or initialize batch_checkpoint.json.
+3. Scan PDFs in stable order and parse filenames. Initialize total and queue records. Preserve retry counters and verified terminal rows; requeue changed inputs or terminal records whose TSV row is missing. Skip failures that exhausted three retries for the same source.
 
-3. Scan pdf_dir, filter for .pdf files, and parse filenames
-
-4. Split into batches of five papers and process them concurrently
+4. Use a rolling queue of up to five active papers within available capacity
 
 5. After each paper is processed → append to the TSV → update the checkpoint
 
@@ -42,13 +41,13 @@ workdir/batch_checkpoint.json
 
 ---
 
-## 2. Prefiltering Non-Research Articles
+## 2. Prepare text and determine article type
 
-This logic is executed by the **main skill during the OCR stage** (the main skill has Bash access; batch-surveyor cannot execute commands). See Main SKILL.md > Batch Survey Mode > Execution Workflow > ocr_one().
+Run `python "<package root>/scripts/batch_text.py" PDF WORKDIR` on the extraction host. Its two output lines are the source fingerprint and the text path to pass to the worker. Native extraction uses pdftotext or a Python interpreter with a compatible pypdf installation; page OCR uses pdftoppm and Tesseract (directly or via env_tesseract). If the source is unreadable or OCR is unavailable, record the applicable error. A host with equivalent PDF tools can prepare the same page-indexed text and fingerprint.
 
-After OCR, reviews, educational cases, and similar articles are detected by keyword matching. Matches are written directly to the TSV (`data_type=other, tier=MINIMALLY_SPECIFIED`) without entering the Agent queue. In practice, approximately 35% of papers are filtered this way.
+The orchestrator prepares each PDF once in workdir/.tmp/batch_ocr/. Key the cache by the PDF content fingerprint and extraction settings; reuse only complete, quality-checked text. Prefer native PDF text. Render and OCR unreadable pages only; retain page boundaries for evidence. Publish cache files by atomic replacement. Prefetch up to 50 papers, with at most ten extraction jobs and within available resources. Replenish prefetch when fewer than 20 prepared papers remain. Keep cached text through interruptions.
 
----
+Skip a non-research article only when the publication type, title or abstract establishes the classification and the design supports it. Record the reason in the verdict and use the established other/MINIMALLY_SPECIFIED export convention. A keyword in background text or references is insufficient. Send ambiguous cases to the analysis queue.
 
 ## 3. Per-Paper Workflow
 
@@ -56,13 +55,11 @@ For each PDF that is not a review, use an Agent to execute the workflow-extracto
 
 ```
 Agent invocation:
-  Input: PDF path + PMCID (parsed from the filename)
+  Input: prepared text path, paper_id, PDF filename and the [worker prompt](AGENT_PROMPT.md). Use the workflow-extractor extract_auto rules. Workers return results without touching shared files.
   
   The Agent must perform all of the following (none may be skipped):
-    Step 0: Extract text with pdftotext (using Bash)
-            → Fewer than 100 lines of text → run pdftoppm + tesseract OCR
-            → OCR also fails → return PDF_UNREADABLE
-    
+    Step 0: Read the validated text supplied by the orchestrator. Report an unreadable source explicitly.
+
     Steps 1-3: Three-pass reading (as defined by workflow-extractor)
             → Extract data_type, journal, doi, year, and accession
             → Assess the Specification Tier + Gap Inventory
@@ -135,7 +132,7 @@ On failure, set `status="error"`; `error` must be one of the following:
 
 ## 5. Writing the TSV
 
-Append one row after each paper is processed. If output_tsv does not exist, write the header first.
+Use one coordinator per workdir. Save each terminal worker response as JSON, including paper_meta.paper_id, source_fingerprint, retry_count and runtime_seconds. Run `python "<package root>/scripts/batch_result.py" WORKDIR RESULT_JSON` for each terminal response. It maintains the 38-column UTF-8 TSV and checkpoint; supplying the same paper_id replaces its previous result. For an intermediate failure, persist its retry count atomically in the checkpoint and requeue. Before resuming run `python "<package root>/scripts/batch_result.py" WORKDIR --recover` to finish any interrupted write. Preserve paper IDs from legacy checkpoints; for new papers without a unique accession use a stable relative path. Do not conflate distinct PDFs that share a basename. Reprocess a changed source fingerprint and replace its row.
 
 **TSV columns** (38 total):
 
@@ -229,14 +226,14 @@ Core principle: **do not wait**. Immediately proceed to the next cycle after lau
 
 ```
 Startup phase (quickly fill all five concurrency slots):
-  Make five consecutive Agent(background) calls in the same conversation turn
+  Launch up to five background Agents, bounded by the pending queue and available capacity
   Do not wait for any Agent to finish
-  → Five Agents run truly concurrently in the background
+  → Active Agents process separate papers concurrently
 
 Steady-state maintenance (replace each Agent immediately after it finishes):
   Upon receiving <task-notification status="completed">:
     → Extract JSON from the result field
-    → Use Bash printf to append one row to the TSV
+    → Persist the terminal result using the batch result writer in Section 5
     → Update the checkpoint
     → Take the next paper from the queue → launch its replacement with Agent(background=true)
   Do not use TaskOutput to read .output files (the JSONL transcript would overwhelm the context)
@@ -290,4 +287,4 @@ Completed: 9987  Failed: 36  Total: 89h 23m
 
 - Do not modify workflow-extractor's analysis logic
 - Skip the main skill's initialization questions (raw_data_path, metadata_path, and similar fields default to null)
-- The Agent must run OCR through Bash (pdftotext → tesseract fallback)
+- The orchestrator owns text extraction; each worker reuses the prepared text.

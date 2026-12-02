@@ -2,7 +2,7 @@
 
 ## Responsibilities
 
-Extract the canonical workflow and biological claims from a paper PDF and generate a complete execution plan. This is the most critical step in the entire reproduction workflow—**the AI leads it completely; do not economize on tokens, and make it as detailed as possible.**
+Extract the canonical workflow and biological claims from a paper PDF and generate a complete execution plan. This is the most critical step in the entire reproduction workflow—**record a source location for each key step and core claim, and mark missing parameters explicitly. Revisit indexed pages when a field is unresolved.**
 
 Two actions are available:
 
@@ -35,7 +35,7 @@ Also write `paper_meta.yaml` (global metadata).
 
 ### 0.1 When to Run
 
-**OCR text extraction must be performed before any paper analysis begins.** This is the mandatory first step of the pipeline.
+Obtain usable source text before analysis. Reuse validated text for the same PDF fingerprint and extraction settings, including text supplied by the batch coordinator. Index page locations on the structural pass, then revisit relevant Methods, tables, legends and Results. Use the PDF itself for visual evidence.
 
 ### 0.2 Procedure
 

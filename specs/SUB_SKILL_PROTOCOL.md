@@ -17,7 +17,7 @@ microbiome-reproduction/          ← Main skill (orchestrator; reads only SKILL
 └── report-analyzer/              ← Core 6: biological-consistency assessment + report generation
 ```
 
-**Conditional skills (2; triggered only under specific conditions)**:
+**Conditional skills (3; triggered only under specific conditions)**:
 
 ```
 ├── data-downloader/              ← Condition: triggered when the user authorizes downloading FASTQ data
@@ -29,7 +29,7 @@ microbiome-reproduction/          ← Main skill (orchestrator; reads only SKILL
 
 ### 2.1 Main Skill → Sub-Skill (Invocation Method)
 
-The main skill invokes a sub-skill through the `Skill` tool. The `args` string has this format:
+Use the registered Claude subskill when available; otherwise load its instruction file relative to the package root and run its documented action. The `args` string has this format:
 
 ```
 workdir=<absolute_path> action=<action_name> [extra_key=extra_value ...]
@@ -195,7 +195,7 @@ canonical_steps:
                     ┌──────────────────────────────────────────┐
                     │                                          │
                     ▼                                          │
-workflow-extractor ──→ env-manager ──→ template-generator ──→ execution-engine ──→ report-analyzer
+workflow-extractor → data-validator → [authorized data-downloader] → env-manager ──→ template-generator ──→ execution-engine ──→ report-analyzer
        │                    │                 │                      │                    │
        │                    │                 │                      │                    │
        └──── Any sub-skill returns status=blocked ──→ main skill pauses, waits for human handling ──→ invokes the same sub-skill again
@@ -356,11 +356,4 @@ elif next_action == "retry":
 
 ## 7. Data-Source Declaration
 
-This skill system **is not responsible for acquiring or preparing raw data**. By default, before execution the user has already:
-
-- Downloaded all raw FASTQ files (or obtained them from NCBI SRA/EBI ENA)
-- Placed the raw data in the agreed `raw_data/` directory
-- Identified sample-group information (case/control, etc.)
-- Obtained network access to public databases
-
-`env-manager` is responsible only for downloading tools and reference databases (such as SILVA and the MetaPhlAn marker DB), not raw sequencing data.
+Users may supply FASTQ and metadata. Always validate supplied inputs, search for missing inputs, and request explicit approval before data-downloader retrieves raw data. Environment and reference-database preparation belongs to env-manager.

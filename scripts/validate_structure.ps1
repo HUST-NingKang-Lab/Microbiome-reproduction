@@ -3,6 +3,12 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 
 $Required = @(
+    ".claude\skills\microbiome-reproduction\SKILL.md",
+    "specs\SESSION.md",
+    "specs\HANDOFFS.md",
+    "batch-surveyor\AGENT_PROMPT.md",
+    "scripts\batch_text.py",
+    "scripts\batch_result.py",
     "README.md",
     "SKILL.md",
     "SECURITY.md",

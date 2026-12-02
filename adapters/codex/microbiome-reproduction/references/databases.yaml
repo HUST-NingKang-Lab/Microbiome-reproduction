@@ -1,11 +1,11 @@
-# 默认数据库列表 — 仅记录最新版本作为默认
+# Default database list — only the latest versions are recorded as defaults
 #
-# ⚠️ 此文件只提供默认值。实际使用时：
-#   1. 论文指定了数据库版本 → AI 查找并使用论文版本
-#   2. 论文未指定 → 使用此处的默认版本
-#   3. 找不到对应版本 → AI 判断能否用默认版替代，记录版本降级
+# ⚠️ This file provides defaults only. In actual use:
+#   1. If the paper specifies a database version → the AI finds and uses that version
+#   2. If the paper does not specify a version → use the default version defined here
+#   3. If the corresponding version cannot be found → the AI determines whether the default can substitute for it and records the version downgrade
 #
-# 每条记录的 download/install 仅供参考，AI 在执行时验证并查找可用的下载地址。
+# The download/install information in each entry is for reference only. During execution, the AI verifies and locates an available download source.
 
 db_root: "/data/databases"
 
@@ -14,19 +14,19 @@ databases:
     path: "{{db_root}}/GRCh38/GRCh38.primary_assembly.genome.fa"
     type: runtime_path
     size: "~3.2 GB"
-    note: "宿主去污染必需。下载后需构建 Bowtie2/BWA 索引"
+    note: "Required for host decontamination. Build a Bowtie2/BWA index after downloading."
 
   metaphlan_db:
     path: "{{db_root}}/metaphlan/mpa_latest"
     type: self_install
     size: "~15 GB"
-    note: "MetaPhlAn 4 默认数据库"
+    note: "Default database for MetaPhlAn 4."
 
   kraken2_standard:
     path: "{{db_root}}/kraken2/standard"
     type: self_install
     size: "~47 GB"
-    note: "Kraken2 标准库，kraken2-build --standard --db"
+    note: "Kraken2 standard database; use kraken2-build --standard --db."
 
   humann_uniref90:
     path: "{{db_root}}/humann/uniref90"
@@ -42,13 +42,13 @@ databases:
     path: "{{db_root}}/silva/latest"
     type: runtime_path
     size: "~500 MB"
-    note: "QIIME2 16S 分类器。最新版为 138.1"
+    note: "QIIME2 16S classifier. The latest version is 138.1."
 
   greengenes2:
     path: "{{db_root}}/greengenes2/latest"
     type: self_install
     size: "~300 MB"
-    note: "qiime greengenes2-fetch 获取"
+    note: "Obtain with qiime greengenes2-fetch."
 
   eggnog:
     path: "{{db_root}}/eggnog/latest"
@@ -59,10 +59,10 @@ databases:
     path: "{{db_root}}/gtdb/latest"
     type: pre_bind
     size: "~80 GB"
-    note: "下载后需 gtdbtk config --dbpath 绑定"
+    note: "After downloading, bind it with gtdbtk config --dbpath."
 
   checkm_data:
     path: "{{db_root}}/checkm/latest"
     type: pre_bind
     size: "~1.5 GB"
-    note: "下载后需 checkm data setRoot 绑定"
+    note: "After downloading, bind it with checkm data setRoot."

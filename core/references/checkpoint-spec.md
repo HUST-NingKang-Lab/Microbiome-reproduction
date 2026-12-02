@@ -1,39 +1,38 @@
-# Checkpoint 与恢复机制规范
+# Checkpoint and Recovery Mechanism Specification
 
+## Contents
 
-## 目录
+- 1. Design Goals
+- 2. Directory Structure
+- 3. Core File Schemas
+- 4. State Machine
+- 5. Input-Change Detection
+- 6. Recovery Scan
+- 7. Edge-Case Handling
+- 8. Graceful Interruption vs. Unexpected Disconnection
+- 9. Starting from a Later Step
 
-- 一、设计目标
-- 二、目录结构
-- 三、核心文件 Schema
-- 四、状态机
-- 五、输入变化检测
-- 六、恢复扫描
-- 七、边界情况处理
-- 八、正常中断 vs 异常断开
-- 九、跳步执行
+## 1. Design Goals
 
-## 一、设计目标
-
-1. **每步可恢复** — 任何步骤中断后可以从该步继续
-2. **部分完成可续跑** — 逐样本工具中断后续跑剩余样本
-3. **分支路径可追溯** — 多工具分支出多条路径，每条路径独立追踪
-4. **状态自愈** — 恢复时自动检测不一致并修复
-5. **参数可审计** — 每步记录实际使用的参数
+1. **Every step is recoverable** — Resume from any step after an interruption
+2. **Partially completed work can continue** — After a per-sample tool is interrupted, continue with the remaining samples
+3. **Branch paths are traceable** — Multiple tools can create multiple paths, and each path is tracked independently
+4. **Self-healing state** — Automatically detect and repair inconsistencies during recovery
+5. **Auditable parameters** — Record the parameters actually used at every step
 
 ---
 
-## 二、目录结构
+## 2. Directory Structure
 
 ```
 06_output/
-  .checkpoint.json                     ← 全局工作流状态（脚本粒度）
-  .checkpoint.json.tmp                 ← 原子写入的临时文件
-  logs/                                ← 运行日志
+  .checkpoint.json                     ← Global workflow state (script granularity)
+  .checkpoint.json.tmp                 ← Temporary file for atomic writes
+  logs/                                ← Run logs
     ├── 20260526_143000_fastp.log
     └── ...
   fastp/
-    .manifest.json                     ← 逐样本完成状态
+    .manifest.json                     ← Per-sample completion state
     sample_01_fastp_R1.fastq.gz
     sample_01_fastp_R2.fastq.gz
     ...
@@ -52,15 +51,15 @@
     ml_results_siamcat__from_deseq2.tsv
 ```
 
-**`.status` 文件已删除**——`.checkpoint.json` 已经精确到脚本级别追踪状态，不需要在目录里放冗余标志。
+**`.status` files have been removed** — `.checkpoint.json` already tracks state at script granularity, so redundant marker files are unnecessary.
 
-**`.manifest.json` 仅逐样本 CLI 工具需要**——R/Python 分析工具处理整个队列表，不需要逐样本追踪。
+**`.manifest.json` is needed only for per-sample CLI tools** — R/Python analysis tools process an entire cohort table and do not require per-sample tracking.
 
 ---
 
-## 三、核心文件 Schema
+## 3. Core File Schemas
 
-### 3.1 .checkpoint.json（全局状态，脚本粒度）
+### 3.1 .checkpoint.json (Global State, Script Granularity)
 
 ```json
 {
@@ -132,17 +131,17 @@
 }
 ```
 
-**字段说明**：
+**Field descriptions**:
 
-| 字段 | 说明 |
-|------|------|
-| `status` | 全局状态: running / completed / failed / interrupted |
-| `current_script` | 当前正在执行的脚本 key |
-| `branch_from` | 该脚本所属的上游分支（同 tool_tag 多分支时区分） |
-| `input_from` | 输入数据来自哪个上游 tool_tag |
-| `samples_completed` / `samples_total` | 仅逐样本工具填写，分析脚本不填 |
+| Field | Description |
+|-------|-------------|
+| `status` | Global state: running / completed / failed / interrupted |
+| `current_script` | Key of the script currently being executed |
+| `branch_from` | Upstream branch to which this script belongs (distinguishes multiple branches with the same tool_tag) |
+| `input_from` | Upstream tool_tag from which the input data originate |
+| `samples_completed` / `samples_total` | Populated only for per-sample tools; omitted for analysis scripts |
 
-### 3.2 .manifest.json（逐样本状态，仅 CLI 工具）
+### 3.2 .manifest.json (Per-Sample State, CLI Tools Only)
 
 ```json
 {
@@ -169,123 +168,123 @@
 }
 ```
 
-**样本状态值**：`pending` | `running` | `completed` | `failed`
+**Sample state values**: `pending` | `running` | `completed` | `failed`
 
-**R/Python 分析脚本不生成 .manifest.json**——它们处理合并后的队列丰度表，无逐样本概念。
+**R/Python analysis scripts do not generate .manifest.json** — They process a merged cohort abundance table and have no per-sample concept.
 
 ---
 
-## 四、状态机
+## 4. State Machine
 
 ```
                     ┌─────────┐
                     │ pending │
                     └────┬────┘
-                         │ 开始执行
+                         │ Start execution
                          ▼
                     ┌─────────┐
               ┌─────│ running │─────┐
               │     └────┬────┘     │
               │          │          │
-         crash/OOM   成功完成    执行失败
-              │          │          │
+         crash/OOM   Completes   Execution
+              │      successfully   fails
               ▼          ▼          ▼
-         (保持running) ┌──────────┐ ┌────────┐
-         + partial     │ completed│ │ failed │
-         manifest      └──────────┘ └───┬────┘
+       (remain running) ┌──────────┐ ┌────────┐
+         + partial      │ completed│ │ failed │
+         manifest       └──────────┘ └───┬────┘
                                         │
-                                  修复后重跑/重试
+                              Rerun/retry after repair
                                         │
                                         ▼
                                    ┌─────────┐
-                                   │ running │ (重新执行)
+                                   │ running │ (execute again)
                                    └─────────┘
 
-特殊情况:
-  - running + 所有样本完成 → 自动修复为 completed (crash 在写 checkpoint 前)
-  - completed + 上游被重跑 → 状态重置为 pending
-  - failed + 用户跳过 → 标记为 skipped
+Special cases:
+  - running + all samples completed → automatically repair to completed (crash before checkpoint write)
+  - completed + upstream rerun → reset state to pending
+  - failed + user skips → mark as skipped
 ```
 
-### 执行流程
+### Execution Flow
 
 ```
-Script 开始:
-  1. 更新 .checkpoint.json: status=running, started_at=now
-  2. 创建该 tool_tag 目录（如不存在）
-  3. 执行脚本（输出到该 tool_tag 目录）
-  4. 成功: 更新 .checkpoint.json: status=completed, completed_at=now, exit_code=0
-  5. 失败: 更新 .checkpoint.json: status=failed, 记录错误日志
-  6. Crash: 状态保持 running（恢复时检测到异常）
-```
-
----
-
-## 五、输入变化检测
-
-不使用 `input_hash`（SHA256）。用更简单的**时间戳比较**：
-
-```
-恢复时，对每个 pending 脚本:
-  读取其 input_from 对应的上游脚本的 completed_at
-  if 上游 completed_at > 本脚本 started_at:
-    → 上游被重跑过，本脚本输出无效
-    → 清空该 tool_tag 目录中该分支的输出文件
-    → 重置状态为 pending，重新执行
+When a script starts:
+  1. Update .checkpoint.json: status=running, started_at=now
+  2. Create the tool_tag directory (if it does not exist)
+  3. Execute the script (write output to that tool_tag directory)
+  4. Success: update .checkpoint.json: status=completed, completed_at=now, exit_code=0
+  5. Failure: update .checkpoint.json: status=failed, record the error log
+  6. Crash: state remains running (the anomaly is detected during recovery)
 ```
 
 ---
 
-## 六、恢复扫描
+## 5. Input-Change Detection
 
-execution-engine 启动时（无论是正常开始还是中断恢复）：
-
-### 6.1 Step 0 扫描流程
+Do not use `input_hash` (SHA256). Use the simpler **timestamp comparison**:
 
 ```
-1. 检查 .checkpoint.json 是否存在:
-   - 不存在 → 首次运行，创建新的
-   - 存在 → 验证 JSON 格式
-     - 格式错误 → 备份为 .checkpoint.json.corrupt → 重新扫描重建
+During recovery, for every pending script:
+  Read completed_at for the upstream script identified by input_from
+  if upstream completed_at > this script's started_at:
+    → The upstream script was rerun, so this script's output is invalid
+    → Delete this branch's output files from the tool_tag directory
+    → Reset state to pending and execute again
+```
 
-2. 扫描 06_output/ 下所有 tool_tag 目录:
+---
+
+## 6. Recovery Scan
+
+When execution-engine starts (whether for a normal start or recovery after interruption):
+
+### 6.1 Step 0 Scan Procedure
+
+```
+1. Check whether .checkpoint.json exists:
+   - Does not exist → first run; create a new one
+   - Exists → validate JSON syntax
+     - Invalid syntax → back up as .checkpoint.json.corrupt → rescan and rebuild
+
+2. Scan all tool_tag directories under 06_output/:
    for each dir in 06_output/:
-     if dir 有 .manifest.json:
-       → 读取逐样本状态
+     if dir contains .manifest.json:
+       → Read per-sample state
      else:
-       → 检查预期输出文件是否存在
+       → Check whether expected output files exist
 
-3. 对比 .checkpoint.json 中的记录与实际情况:
+3. Compare records in .checkpoint.json with the actual state:
 
-   Case A: checkpoint=completed, 目录存在, .manifest 全 completed
-     → 完整有效，跳过
+   Case A: checkpoint=completed, directory exists, all manifest entries completed
+     → Complete and valid; skip
 
-   Case B: checkpoint=running, 目录存在, .manifest 全 completed
-     → crash 发生在写 checkpoint 之前
-     → 自动标记为 completed
+   Case B: checkpoint=running, directory exists, all manifest entries completed
+     → Crash occurred before the checkpoint was written
+     → Automatically mark as completed
 
-   Case C: checkpoint=running, 目录存在, .manifest 部分完成
-     → 部分完成，可续跑剩余样本
-     → 将状态为 "running" 的样本输出删除（可能有损坏文件），标记回 "pending"
+   Case C: checkpoint=running, directory exists, manifest partially completed
+     → Partially complete; resume the remaining samples
+     → Delete output for samples whose state is "running" (files may be corrupted), and reset them to "pending"
 
-   Case D: checkpoint=completed, 目录不存在
-     → LOST_DATA: 输出文件丢失，需重跑该脚本
+   Case D: checkpoint=completed, directory does not exist
+     → LOST_DATA: output files are missing; rerun this script
 
-   Case E: checkpoint=running, 进程不存活
-     → crash
-     → 按 .manifest 判断完整性（同 Case B/C）
+   Case E: checkpoint=running, process is not alive
+     → Crash
+     → Determine integrity from .manifest (same as Case B/C)
 
-   Case F: 目录存在但 checkpoint 中无记录
-     → 防御性处理：检查输出文件完整性，补充记录
+   Case F: directory exists but checkpoint has no record
+     → Defensive handling: check output-file integrity and add the missing record
 
-4. 自动修复 .checkpoint.json 中的不一致
+4. Automatically repair inconsistencies in .checkpoint.json
 
-5. 确定恢复点:
-   → 找到第一个 status != "completed" 的脚本
-   → 展示恢复报告给用户确认
+5. Determine the recovery point:
+   → Find the first script whose status != "completed"
+   → Show the recovery report for user confirmation
 ```
 
-### 6.2 恢复报告示例
+### 6.2 Recovery Report Example
 
 ```
 [Scanning output directory...]
@@ -310,90 +309,90 @@ Proceed with resume? [Y/n/change step]
 
 ---
 
-## 七、边界情况处理
+## 7. Edge-Case Handling
 
-### 7.1 文件截断检测
+### 7.1 Truncated-File Detection
 
-crash 后恢复时，.manifest 中状态为 "running" 的样本输出可能有损坏文件。恢复时**直接删除这些样本的输出文件**，重新执行该样本。不做文件完整性检测（如 md5），直接删除重跑更安全。
+When recovering after a crash, output files for samples whose state is "running" in `.manifest` may be corrupted. During recovery, **delete those samples' output files directly** and rerun those samples. Do not perform file-integrity checks such as md5; deleting and rerunning is safer.
 
-### 7.2 磁盘空间监控
+### 7.2 Disk-Space Monitoring
 
-每个 step 执行前检查可用磁盘空间：
+Check available disk space before executing each step:
 
 ```bash
 AVAILABLE=$(df -m "$WORKDIR" | tail -1 | awk '{print $4}')
-REQUIRED=$((ESTIMATED_SIZE_MB * 2))   # 2倍安全余量
+REQUIRED=$((ESTIMATED_SIZE_MB * 2))   # 2x safety margin
 if [ "$AVAILABLE" -lt "$REQUIRED" ]; then
     echo "WARNING: Insufficient disk space (available: ${AVAILABLE}MB, needed: ${REQUIRED}MB)"
     echo "Pausing workflow."
-    # 标记当前脚本仍为 pending，不执行
-    # 返回 blocking_issues 给编排器
+    # Leave the current script marked as pending; do not execute it
+    # Return blocking_issues to the orchestrator
 fi
 ```
 
-### 7.3 .checkpoint.json 损坏
+### 7.3 Corrupted .checkpoint.json
 
-启动时先验证 JSON 格式：
+Validate JSON syntax at startup:
 
 ```bash
 python -m json.tool .checkpoint.json > /dev/null 2>&1
 if [ $? -ne 0 ]; then
     mv .checkpoint.json .checkpoint.json.corrupt
-    # 重新扫描 06_output/ 重建 checkpoint
+    # Rescan 06_output/ and rebuild the checkpoint
 fi
 ```
 
-### 7.4 .checkpoint.json 写入原子性
+### 7.4 Atomic Writes to .checkpoint.json
 
 ```
-写入流程:
-  1. 写入 .checkpoint.json.tmp
-  2. python -m json.tool .checkpoint.json.tmp > /dev/null (验证格式)
-  3. mv .checkpoint.json.tmp .checkpoint.json (原子操作)
-  4. 如果 mv 失败 → 保留 .tmp → 下次启动时检测到 .tmp 存在 → 检查其内容 → 优先恢复
+Write procedure:
+  1. Write to .checkpoint.json.tmp
+  2. python -m json.tool .checkpoint.json.tmp > /dev/null (validate syntax)
+  3. mv .checkpoint.json.tmp .checkpoint.json (atomic operation)
+  4. If mv fails → retain .tmp → on the next startup, detect .tmp → inspect its contents → prioritize recovery from it
 ```
 
-`.manifest.json` 同样适用原子写入。
+The same atomic-write approach applies to `.manifest.json`.
 
 ---
 
-## 八、正常中断 vs 异常断开
+## 8. Graceful Interruption vs. Unexpected Disconnection
 
-### 8.1 正常中断（Ctrl+C）
+### 8.1 Graceful Interruption (Ctrl+C)
 
 ```
-检测到 SIGINT/SIGTERM:
-  → 等待当前子进程完成当前样本
-  → 写入 .manifest.json（更新已完成样本）
-  → 当前脚本保持 running 状态
-  → 输出中断摘要:
+On SIGINT/SIGTERM:
+  → Wait for the current child process to finish the current sample
+  → Write .manifest.json (update completed samples)
+  → Leave the current script in running state
+  → Print an interruption summary:
     "Workflow interrupted at 07_differential_abundance_deseq2
      Steps completed: 5/8 scripts
      Current partial: 65/180 samples"
 ```
 
-### 8.2 异常断开（crash/OOM/断网）
+### 8.2 Unexpected Disconnection (crash/OOM/network loss)
 
 ```
-重新连接后:
-  → 执行 Step 0 扫描 + 自动修复（第五节）
-  → 展示恢复报告
-  → 用户确认后继续
+After reconnecting:
+  → Run the Step 0 scan + automatic repair (Section 5)
+  → Show the recovery report
+  → Continue after user confirmation
 ```
 
 ---
 
-## 九、跳步执行
+## 9. Starting from a Later Step
 
 ```
-用户: --from 05_alpha_diversity_vegan
+User: --from 05_alpha_diversity_vegan
 
 execution-engine:
-  1. 确定目标脚本: 05_alpha_diversity_vegan
-  2. 检查其 input_from 对应的上游脚本是否 completed
-  3. 上游 completed → 验证输入文件存在
-     → 可以开始
-  4. 上游未 completed → 提示用户:
+  1. Identify target script: 05_alpha_diversity_vegan
+  2. Check whether the upstream script identified by input_from is completed
+  3. Upstream completed → verify that input files exist
+     → May start
+  4. Upstream not completed → tell the user:
      "Cannot start from 05_alpha_diversity_vegan.
       Required upstream: 03_taxonomic_profiling_SMG_metaphlan (status: running, 23/180)
       Run upstream first, or use --from with an earlier script."

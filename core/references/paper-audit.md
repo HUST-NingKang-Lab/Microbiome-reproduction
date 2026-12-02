@@ -1,153 +1,156 @@
 # paper-audit
 
+## Contents
 
-## 目录
+- Responsibilities
+- Trigger Conditions
+- Timing
+- Inputs
+- Outputs
+- 1. How to Read the PDF
+- 2. Conceptual Audit (Novelty Assessment)
+- 1. Novelty Assessment
+- 3. Dry Lab Audit
+- 2. Dry Lab Audit
+- 4. Wet Lab Audit
+- 3. Wet Lab Audit
+- 5. Data Forensics Audit
+- 4. Data Forensics Audit
+- 6. Overall Risk Rating
+- 7. Return Protocol
 
-- 职责
-- 触发条件
-- 时机
-- 输入
-- 输出
-- 一、PDF 阅读方式
-- 二、思路审查（Novelty Assessment）
-- 三、干实验审查（Dry Lab Audit）
-- 四、湿实验审查（Wet Lab Audit）
-- 五、源数据数字审查（Data Forensics Audit）
-- 六、整体风险评级
-- 七、返回协议
+## Responsibilities
 
-## 职责
+Conduct a comprehensive critical review of the original paper and assess its academic quality and credibility. This does not evaluate reproduction results (which is the responsibility of report-analyzer); it audits the paper itself.
 
-对原论文进行全面的批判性审查，评估其学术质量和可信度。不是评估复现结果（那是 report-analyzer 的职责），而是审查论文本身。
+Four dimensions:
+- **Conceptual audit**: How novel is the paper? What is its relationship to the existing literature?
+- **Dry-lab audit**: Are the bioinformatics and statistical methods correct?
+- **Wet-lab audit**: Are the experimental images credible? Are there signs of manipulation or reuse?
+- **Source-data numerical audit**: Do numeric values in source-data files show structural anomalies? **Check only impossible phenomena that remain unexplained after accounting for how the data were generated; do not inspect superficial digit patterns (first decimal digit, terminal digits, etc.) in isolation, to avoid false positives.**
 
-四个维度：
-- **思路审查**：这篇论文的创新性如何？与已有文献的关系是什么？
-- **干实验审查**：生物信息学分析方法和统计方法对不对？
-- **湿实验审查**：实验图片是否可信？有无篡改/复用痕迹？
-- **源数据数字审查**：源数据文件的数值是否有结构性异常？**仅检查考虑了数据生成方式后仍无法解释的不可能现象，不检查表面的数字模式（首位小数、末位数字等）以避免假阳性。**
+Audit the four dimensions independently, then aggregate them into one overall risk rating.
 
-四个维度独立审查，最终汇总为一个整体风险评级。
-
-**默认不触发。** 仅在用户明确要求（"审阅"/"审查"/"audit"/"审稿"等）时才启动。运行完成后输出独立审查报告，不影响复现流水线。
-
----
-
-## 触发条件
-
-```
-用户说"审阅" / "审查" / "audit" / "review this paper" / "critique" 等
-  → 编排器 调用 paper-audit
-
-其他情况 → 跳过，不自动触发
-```
-
-## 时机
-
-workflow-extractor 完成后（需要读取 `01_interpretation/` 的理解结果），与复现流水线并行或独立运行。
+**Not triggered by default.** Start only when the user explicitly requests it (for example, "review," "audit," or "critique"). After completion, produce an independent audit report that does not affect the reproduction pipeline.
 
 ---
 
-## 输入
+## Trigger Conditions
 
-- `workdir` — 读取 `paper_meta.yaml`、`01_interpretation/claims.md`、`01_interpretation/step_details.yaml`
-- `pdf_path` — 从 `paper_meta.yaml` 获取原论文 PDF 路径
+```
+User says "review" / "audit" / "review this paper" / "critique" / etc.
+  → Main skill invokes paper-audit
 
-## 输出
+All other cases → skip; do not trigger automatically
+```
+
+## Timing
+
+Run after workflow-extractor completes (the interpretation results in `01_interpretation/` are required), either in parallel with or independently of the reproduction pipeline.
+
+---
+
+## Inputs
+
+- `workdir` — Read `paper_meta.yaml`, `01_interpretation/claims.md`, and `01_interpretation/step_details.yaml`
+- `pdf_path` — Obtain the original paper's PDF path from `paper_meta.yaml`
+
+## Outputs
 
 ```
 03_audit_report/
-├── audit_report.md            # 人类可读审查报告
-└── audit_status.yaml          # 机器可读状态
+├── audit_report.md            # Human-readable audit report
+└── audit_status.yaml          # Machine-readable state
 ```
 
 ---
 
-## 一、PDF 阅读方式
+## 1. How to Read the PDF
 
-**paper-audit 使用 Read 工具（多模态）直接阅读 PDF，不使用 OCR。**
+**paper-audit reads the PDF directly with the Read tool (multimodal); it does not use OCR.**
 
-与 workflow-extractor 的区别：
+Difference from workflow-extractor:
 
 | | workflow-extractor | paper-audit |
 |---|---|---|
-| **关心什么** | 文字内容（Methods、参数、数字） | 图像内容（图表、胶图、分布） |
-| **阅读工具** | OCR / PDF 文本提取 | Read 多模态 |
-| **精度要求** | 工具名、版本号精确 | 视觉判断（形状、颜色、条带） |
+| **Primary concern** | Textual content (Methods, parameters, numbers) | Visual content (plots, gel images, distributions) |
+| **Reading tool** | OCR / PDF text extraction | Multimodal Read |
+| **Precision requirement** | Exact tool names and version numbers | Visual judgment (shapes, colors, bands) |
 
-Read 多模态能让 AI 直接"看"图表、判断条带是否异常、发现 PS 痕迹、识别图片重复使用。OCR 输出对这些视觉信息是完全无用的。
+Multimodal Read lets the AI directly "see" plots, judge whether bands are anomalous, detect image-editing traces, and recognize reused images. OCR output is completely useless for this visual information.
 
-**阅读策略**：
-1. 先读论文标题、摘要、Methods 结构 → 了解论文全貌
-2. 导航到每个带图的页面，用 Read 看每张主图（正文 Figure，不含 Supplementary）
-3. 结合图注理解每张图要展示什么，然后仔细审查视觉内容
+**Reading strategy**:
+1. First read the title, abstract, and Methods structure → understand the paper as a whole
+2. Navigate to every page containing a figure and use Read to examine each main figure (Figures in the main text, excluding Supplementary figures)
+3. Use each figure legend to understand what the figure is intended to show, then inspect the visual content carefully
 
 ---
 
-## 二、思路审查（Novelty Assessment）
+## 2. Conceptual Audit (Novelty Assessment)
 
-### 2.1 目标
+### 2.1 Objective
 
-判断这篇论文在研究思路上的创新性——它和已有文献的关系是什么？
+Assess the novelty of the paper's research concept—what is its relationship to the existing literature?
 
-### 2.2 搜索策略
+### 2.2 Search Strategy
 
-通过 联网检索 进行多轮深度搜索。每轮搜索结果由 AI 逐一阅读、提取思路、对比相似度。
+Conduct multiple rounds of in-depth searching through web search. The AI reads each result, extracts its central idea, and compares conceptual similarity.
 
-**搜索 1：方法 + 疾病组合**
+**Search 1: Method + disease combination**
 ```
-联网检索: "<核心分析方法> <疾病/表型> microbiome"
+web search: "<core_analysis_method> <disease/phenotype> microbiome"
 ```
-找到使用同类方法研究同类问题的论文。
+Find papers that use similar methods to study similar questions.
 
-**搜索 2：疾病 + 数据类型**
+**Search 2: Disease + data type**
 ```
-联网检索: "<疾病名> <16S/SMG> gut microbiome analysis"
+web search: "<disease_name> <16S/SMG> gut microbiome analysis"
 ```
-了解这个领域的标准分析路径，判断本文是否只是标准流程的简单套用。
+Understand standard analytical paths in this field and determine whether this paper merely applies a standard pipeline without meaningful adaptation.
 
-**搜索 3：作者历史**
+**Search 3: Author history**
 ```
-联网检索: "<第一作者> <通讯作者> microbiome"
+web search: "<first_author> <corresponding_author> microbiome"
 ```
-检查作者是否在重复发表相同思路的论文（自我重复/切香肠发表）。
+Check whether the authors have repeatedly published papers built around the same idea (self-duplication/salami slicing).
 
-**搜索 4：批判性文献**
+**Search 4: Critical literature**
 ```
-联网检索: "<论文标题关键部分> critique OR comment OR concern OR retract"
+web search: "<key_part_of_paper_title> critique OR comment OR concern OR retract"
 ```
-搜索是否已有学术批评或撤稿记录。
+Search for existing academic criticism or retraction records.
 
-**搜索 5：补充搜索（AI 自主判断是否需要）**
+**Search 5: Supplementary search (AI decides autonomously whether it is needed)**
 ```
-联网检索: "<核心科学问题> <数据类型> novel approach"
-联网检索: "<BioProject accession> publication"
+web search: "<core_scientific_question> <data_type> novel approach"
+web search: "<BioProject accession> publication"
 ```
-AI 根据前 4 轮的结果决定是否需要更深搜索。找到足够判断相似度 → 停止。
+Based on the results of the first four rounds, the AI decides whether deeper searching is necessary. Stop once enough evidence has been found to assess similarity.
 
-### 2.3 相似度判定
+### 2.3 Similarity Assessment
 
-AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行思路级对比。对比维度：
+The AI reads the abstracts and Methods of each relevant paper found and compares them conceptually with the target paper. Comparison dimensions:
 
-| 维度 | 说明 |
-|------|------|
-| 研究问题 | 是否问的是同一个生物学问题？ |
-| 分析方法链 | 整体分析流程是否相同或高度相似？ |
-| 数据类型 | 是否使用相同的数据类型（16S/SMG/multi_omics）？ |
-| 研究设计 | cohort 设计是否相同（case-control/longitudinal/multi-cohort）？ |
-| 结论方向 | 核心发现是否一致？ |
+| Dimension | Description |
+|-----------|-------------|
+| Research question | Do the papers ask the same biological question? |
+| Analysis-method chain | Is the overall analysis workflow identical or highly similar? |
+| Data type | Do they use the same data type (16S/SMG/multi_omics)? |
+| Study design | Is the cohort design the same (case-control/longitudinal/multi-cohort)? |
+| Direction of conclusions | Are the core findings consistent? |
 
-**判定级别**：
+**Assessment levels**:
 
-| 级别 | 含义 | 条件 |
-|------|------|------|
-| **Novel** | 未找到高度相似论文 | 思路和方法的组合在已有文献中没有直接对应 |
-| **Replication** | 同类思路+同类数据 | 方法链相似、研究问题相同，但数据来源不同（不同的 cohort/地区/人群）——这是合理且有价值的验证性研究 |
-| **Extension** | 在原思路基础上加了新维度 | 核心方法相同，但加了新的数据类型（如 16S → multi_omics）、新的分析维度（如加了纵向跟踪）、或新的生物学层面 |
-| **Near-duplicate** | 与作者/他人已发表论文高度雷同 | 方法、问题、数据、结论都高度相似——可能存在自我重复发表或缺乏增量贡献 |
+| Level | Meaning | Criteria |
+|-------|---------|----------|
+| **Novel** | No highly similar paper found | The combination of concept and methods has no direct counterpart in the existing literature |
+| **Replication** | Similar concept + similar data | The method chain and research question are similar, but the data source differs (a different cohort/region/population)—a reasonable and valuable validation study |
+| **Extension** | Adds a new dimension to an existing concept | The core method is the same, but a new data type (e.g., 16S → multi_omics), a new analysis dimension (e.g., longitudinal follow-up), or a new biological level is added |
+| **Near-duplicate** | Highly similar to a paper previously published by the authors or others | Methods, question, data, and conclusions are all highly similar—possibly self-duplicate publication or a lack of incremental contribution |
 
-### 2.4 输出格式
+### 2.4 Output Format
 
-审查报告中思路审查章节：
+Conceptual-audit section of the audit report:
 
 ```markdown
 ## 1. Novelty Assessment
@@ -171,77 +174,77 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### AI Analysis
 
-[AI 对"这篇论文在领域中的位置"的整体判断，说明与最相似论文的本质区别]
+[AI's overall judgment of where this paper sits in the field, explaining its essential difference from the most similar paper]
 ```
 
 ---
 
-## 三、干实验审查（Dry Lab Audit）
+## 3. Dry Lab Audit
 
-### 3.1 目标
+### 3.1 Objective
 
-评估论文中生物信息学分析方法和统计方法是否正确、完整、严谨。
+Assess whether the paper's bioinformatics and statistical methods are correct, complete, and rigorous.
 
-### 3.2 审查维度
+### 3.2 Audit Dimensions
 
-#### A. Methodological Soundness（硬错误 — 方法层面可以客观判定为错或不合理）
+#### A. Methodological Soundness (Hard Errors — Methods that can be judged objectively incorrect or unreasonable)
 
-**1. 方法选择合理性**
-- 工具/方法是否适合该数据类型？
-  - Compositional data 用了 LEfSe/ANCOM → 合理
-  - Compositional data 用了普通 t-test/Wilcoxon 不做任何转换 → 不合理
-  - 16S 数据用 PICRUSt2 预测功能 → 合理但不等于实测
-  - 16S 数据直接用 KEGG 注释 → 不合理（16S 不包含功能基因）
-- 分类注释方法是否正确？
-  - 16S: DADA2/UNOISE → ASV，或 UPARSE → OTU
-  - SMG: MetaPhlAn/Kraken2/mOTUs 等
+**1. Appropriateness of method selection**
+- Is the tool/method appropriate for the data type?
+  - LEfSe/ANCOM applied to compositional data → reasonable
+  - Ordinary t-test/Wilcoxon applied to compositional data without any transformation → unreasonable
+  - PICRUSt2 used to predict function from 16S data → reasonable, but not equivalent to direct measurement
+  - Direct KEGG annotation of 16S data → unreasonable (16S does not contain functional genes)
+- Is the taxonomic-annotation method correct?
+  - 16S: DADA2/UNOISE → ASV, or UPARSE → OTU
+  - SMG: MetaPhlAn/Kraken2/mOTUs, etc.
 
-**2. 统计严谨性**
-- 多重检验校正是否报告？
-  - 差异分析没有提到 FDR/Bonferroni/BH 校正 → 硬错误
-  - 只提 "P<0.05" 没有任何校正 → 硬错误
-- 统计检验方法是否报告？
-  - "significant differences were observed" 但没说用了什么检验 → 缺失关键信息
-- 协变量是否必要但缺失？
-  - 有明确批次效应但没有做 batch correction → 方法缺陷
-  - case-control 设计但没有控制年龄/性别 → 方法缺陷
+**2. Statistical rigor**
+- Is multiple-testing correction reported?
+  - Differential analysis with no mention of FDR/Bonferroni/BH correction → hard error
+  - Only "P<0.05" with no correction of any kind → hard error
+- Is the statistical test reported?
+  - "significant differences were observed" without stating which test was used → critical information missing
+- Are necessary covariates omitted?
+  - Clear batch effects with no batch correction → methodological flaw
+  - Case-control design without adjustment for age/sex → methodological flaw
 
-**3. 软件/数据库版本**
-- 到论文发表时工具是否已退役/已知有严重 bug？
-- 数据库版本是否严重过时？
-  - 2024 年用 Greengenes 13.8 → 红色信号（已退役多年）
-  - 2024 年用 SILVA 123 → 红色信号（已退役）
+**3. Software/database versions**
+- Had the tool been retired or was it known to have a serious bug by the publication date?
+- Is the database version seriously outdated?
+  - Use of Greengenes 13.8 in 2024 → red flag (retired for years)
+  - Use of SILVA 123 in 2024 → red flag (retired)
 
-**4. 工作流逻辑**
-- 步骤顺序是否合理？
-  - 先做差异分析再过滤低丰度 → 顺序有误
-  - 未过滤低丰度直接做所有分析 → 方法缺陷
-- 是否缺失必要步骤？
-  - SMG 数据但没做 host removal → 缺失（除非有明确理由）
-  - 有纵向数据但没使用配对检验 → 方法选择错误
-- 推断步骤是否合理？
-  - 如果论文做了某分析但 Methods 没提，标记为推断但不扣分
+**4. Workflow logic**
+- Is the order of steps reasonable?
+  - Differential analysis before filtering low-abundance features → incorrect order
+  - Performing all analyses without filtering low-abundance features → methodological flaw
+- Are required steps missing?
+  - SMG data with no host removal → missing step (unless explicitly justified)
+  - Longitudinal data analyzed without a paired test → incorrect method selection
+- Are inferential steps reasonable?
+  - If the paper performs an analysis that is not mentioned in Methods, mark it as inferred but do not penalize it
 
-#### B. Reporting Integrity（红色信号 — 不一定是错误，但是值得注意的选择性报告）
+#### B. Reporting Integrity (Red Flags — Not necessarily errors, but noteworthy selective-reporting choices)
 
-**1. p 值分布**
-- p 值刚好在 0.05 附近扎堆（0.04-0.049 大量出现）→ 红色信号
-- 大量 p 值 = 0.049 的规律性 → 可能的 p-hacking
+**1. p-value distribution**
+- p-values cluster just below 0.05 (many values from 0.04–0.049) → red flag
+- A regular pattern with many p-values equal to 0.049 → possible p-hacking
 
-**2. 效应量缺失**
-- 只报告 p 值，完全不报告效应量（logFC/cohen's d/η²）→ 红色信号
-- 效应量的方向和大小与 p 值不匹配 → 红色信号
+**2. Missing effect sizes**
+- Reports only p-values and no effect sizes at all (logFC/Cohen's d/η²) → red flag
+- Direction or magnitude of effect sizes does not correspond to p-values → red flag
 
-**3. 选择性报告**
-- 只展示显著的结果，不显著的不提 → 红色信号
-- 多个指标中只挑了显著的那几个展示 → 红色信号
-- Methods 列了很多分析，Results 只展示了成功的 → 红色信号
+**3. Selective reporting**
+- Shows only significant results and omits nonsignificant ones → red flag
+- Among multiple metrics, presents only the significant ones → red flag
+- Methods lists many analyses, but Results presents only the successful ones → red flag
 
-**4. 统计方法与结果不一致**
-- Methods 说用了 FDR 校正，但 Results 中 p 值全在 0.04 附近且无 adj.P → 信息不一致
-- Methods 说用了非参数检验，但报了 mean±SD → 方法和报告格式不匹配
+**4. Inconsistency between statistical methods and results**
+- Methods says FDR correction was used, but Results contains p-values clustered near 0.04 and no adj.P → inconsistent information
+- Methods says a nonparametric test was used, but reports mean±SD → mismatch between method and reporting format
 
-### 3.3 输出格式
+### 3.3 Output Format
 
 ```markdown
 ## 2. Dry Lab Audit
@@ -262,87 +265,87 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### AI Assessment
 
-[AI 对整体方法严谨性和报告完整性的综合评语]
+[AI's integrated assessment of overall methodological rigor and reporting completeness]
 ```
 
 ---
 
-## 四、湿实验审查（Wet Lab Audit）
+## 4. Wet Lab Audit
 
-### 4.1 目标
+### 4.1 Objective
 
-通过直接观察论文中的实验图片，判断图片的真实性、一致性和合理性。
+Determine the authenticity, consistency, and plausibility of the experimental images by inspecting them directly in the paper.
 
-仅审查论文正文的主图（Figures），不审查补充材料（除非用户提供了 supplementary PDF）。
+Audit only main figures in the paper's main text, not supplementary materials (unless the user provides a supplementary PDF).
 
-### 4.2 审查方式
+### 4.2 Audit Method
 
-**使用 Read 工具（多模态）逐页阅读有图的 PDF 页面。**
+**Use the Read tool (multimodal) to inspect each PDF page containing figures.**
 
-阅读流程：
+Reading workflow:
 ```
-1. 从 paper_meta.yaml 获取 pdf_path
-2. 逐页 Read PDF，寻找所有 Figure
-3. 对每张 Figure:
-   a. 识别图类型（柱状图/散点图/PCoA/电泳胶图/显微镜图/热图/Western blot/其他）
-   b. 阅读图注，理解该图要展示什么
-   c. 仔细观察视觉内容，检查以下维度
-   d. 记录发现
+1. Obtain pdf_path from paper_meta.yaml
+2. Read the PDF page by page and locate every Figure
+3. For each Figure:
+   a. Identify the figure type (bar plot/scatter plot/PCoA/electrophoresis gel/microscopy image/heatmap/Western blot/other)
+   b. Read the legend to understand what the figure is intended to show
+   c. Carefully inspect the visual content using the dimensions below
+   d. Record findings
 ```
 
-### 4.3 检查维度
+### 4.3 Inspection Dimensions
 
-#### A. Image Integrity（Critical — 可能动摇论文可信度的发现）
+#### A. Image Integrity (Critical — Findings That May Undermine the Paper's Credibility)
 
-**1. 图片重复/复用**
-- 同一张图出现在不同 Figure 中但标注为不同的实验 → Critical
-- 同一张图的不同区域高度相似（翻转/旋转后一致）→ Critical
-- 条带在胶图上出现异常重复模式 → Critical
+**1. Image duplication/reuse**
+- The same image appears in different Figures but is labeled as a different experiment → Critical
+- Different regions within the same image are highly similar (including after flipping/rotation) → Critical
+- Bands in a gel image show anomalous repeated patterns → Critical
 
-**2. 拼接/篡改痕迹**
-- 胶图条带边缘有明显的不连续或拼接痕迹 → Critical
-- 背景在不同区域突然变化（明暗、颗粒度不一致）→ Critical
-- 数据点/条带与背景之间存在明显的"粘贴"边缘 → Critical
-- 肉眼可见的 PS 痕迹（模糊边缘、克隆图章痕迹）→ Critical
+**2. Signs of splicing/manipulation**
+- Gel-band boundaries show clear discontinuities or splicing traces → Critical
+- Background changes abruptly between regions (inconsistent brightness/granularity) → Critical
+- Data points/bands have clear pasted edges against the background → Critical
+- Visible image-editing traces (blurred edges, clone-stamp artifacts) → Critical
 
-**3. 数据与描述方向矛盾**
-- 文字/图注说 A > B，但图中显示 B > A → Critical
-- 统计显著性标注与视觉数据明显矛盾（标注 "***" 但数据点完全重叠）→ Critical
-- 图中数值和文字中引用的数值不一致 → Critical
+**3. Contradiction between data and description**
+- Text/legend says A > B, but the figure shows B > A → Critical
+- Statistical-significance annotation clearly contradicts the visible data (marked "***" but data points overlap completely) → Critical
+- Values in the figure do not match values cited in the text → Critical
 
-**4. 数值合理性**
-- 相对丰度超过 100% 或出现负值 → Critical
-- 坐标轴刻度明显不合理（跳跃、不等距但未说明）→ Critical
-- 数值在生物学上完全不可能（如人体肠道菌某种属丰度 = 98%）→ Critical
+**4. Numerical plausibility**
+- Relative abundance exceeds 100% or is negative → Critical
+- Axis tick marks are clearly unreasonable (jumps or unequal spacing without explanation) → Critical
+- Values are biologically impossible (for example, abundance of a particular genus in the human gut = 98%) → Critical
 
-#### B. Presentation Quality（Advisory — 值得注意但不构成伪造证据）
+#### B. Presentation Quality (Advisory — Worth Noting but Not Evidence of Fabrication)
 
-**1. 误差棒/SD/SE**
-- 误差棒异常大（比均值还大几倍）→ 数据变异性极高
-- 误差棒异常小（几乎看不见）→ 可能用了 SE 而非 SD，或数据异常集中
-- 部分组有误差棒、部分没有 → 报告不完整
+**1. Error bars/SD/SE**
+- Error bars are extremely large (several times the mean) → very high data variability
+- Error bars are extremely small (almost invisible) → SE may have been used instead of SD, or the data may be unusually concentrated
+- Some groups have error bars while others do not → incomplete reporting
 
-**2. 统计标注**
-- 显著性标注（*、**、***）与图中视觉趋势不一致 → 细节笔误
-- 标注了显著但未说明比较的是哪两组 → 信息缺失
+**2. Statistical annotation**
+- Significance marks (*, **, ***) do not match the visible trend → minor labeling error
+- Significance is marked, but the groups being compared are not identified → missing information
 
-**3. 图像质量问题**
-- 图像分辨率低，难以分辨关键细节
-- 配色选择导致数据难以解读（如红绿对比色对色盲不友好）
-- 坐标轴标签缺失或不清
+**3. Image-quality issues**
+- Image resolution is too low to distinguish critical details
+- Color choices make the data difficult to interpret (for example, red-green contrast that is not colorblind-friendly)
+- Axis labels are missing or unclear
 
-### 4.4 图像类型专项检查
+### 4.4 Figure-Type-Specific Checks
 
-| 图类型 | 专项检查 |
-|--------|---------|
-| **柱状图/散点图** | 每个点是否可见（不应该是隐藏的），分布是否合理，误差棒长度 |
-| **PCoA/NMDS** | 点是否明显聚团（可能人工修饰），坐标轴百分比是否合理 |
-| **电泳胶图** | 条带是否连续自然，Marker 和样本是否在同一胶上，背景一致性 |
-| **显微镜/FISH/HE** | 是否有重复使用的区域，荧光通道是否有异常合并 |
-| **Western blot** | 条带形状是否自然（异常矩形条带 = 可能粘贴），背景是否均匀 |
-| **热图** | 是否有异常整齐的分块（可能人工修饰），颜色 scale 是否合理 |
+| Figure Type | Specific Checks |
+|-------------|-----------------|
+| **Bar/scatter plot** | Whether every point is visible (points should not be hidden), whether the distribution is plausible, error-bar length |
+| **PCoA/NMDS** | Whether points cluster conspicuously (possibly manually altered), whether axis percentages are plausible |
+| **Electrophoresis gel** | Whether bands appear continuous and natural, whether Marker and samples are on the same gel, background consistency |
+| **Microscopy/FISH/HE** | Whether regions are reused, whether fluorescence channels have been merged anomalously |
+| **Western blot** | Whether band shapes appear natural (abnormally rectangular bands = possible pasting), whether background is uniform |
+| **Heatmap** | Whether blocks are anomalously regular (possibly manually altered), whether the color scale is appropriate |
 
-### 4.5 输出格式
+### 4.5 Output Format
 
 ```markdown
 ## 3. Wet Lab Audit
@@ -354,7 +357,7 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### Figure-by-Figure
 
-#### Fig 1: [图注内容]
+#### Fig 1: [Figure-legend text]
 
 **Type**: Bar chart
 **Assessment**: No critical issues found.
@@ -362,7 +365,7 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 **Advisory**: Error bars extremely small across all groups —
   possibly SE used instead of SD, not stated in figure legend.
 
-#### Fig 3: [图注内容]
+#### Fig 3: [Figure-legend text]
 
 **Type**: Electrophoresis gel image
 **Assessment**: ⚠️ CRITICAL
@@ -373,144 +376,144 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### AI Assessment
 
-[AI 对整体图片质量和可信度的综合评语]
+[AI's integrated assessment of overall image quality and credibility]
 ```
 
 ---
 
-## 五、源数据数字审查（Data Forensics Audit）
+## 5. Data Forensics Audit
 
-### 5.1 目标和核心原则
+### 5.1 Objective and Core Principle
 
-审查源数据文件中数值本身的合理性——检测所有可能的数字异常模式，然后由 AI 根据数据的实际生成方式逐项判定。
+Audit the plausibility of the numeric values themselves in source-data files—detect every possible numerical anomaly pattern, then have the AI evaluate each one according to how the data were actually generated.
 
-**核心流程**：
-
-```
-检测所有数字模式 → AI 分析该数据的生成背景 → 逐项判定:
-  ├─ CONFIRMED:   数据生成方式无法解释此模式 → 真正的异常发现
-  ├─ EXPLAINED:   数据生成方式可以完全解释 → 记录解释并排除
-  └─ INCONCLUSIVE: 无法确定 → 标记需要人工审查或请求原始数据
-```
-
-**关键原则**：
-
-> **对任何数字模式都不预设其为"假阳性"——而是先理解数据是如何生成的，再判断该模式在此特定上下文中是否真的不可能。同样的模式在一种上下文中可能是合理的技术 artifact，在另一种上下文中可能是造假。**
-
-### 5.2 工作流程
-
-#### 阶段 1：识别数据生成背景
-
-在检查源数据文件之前，先对每个数据表回答以下问题：
-
-| 问题 | 信息来源 |
-|------|---------|
-| 这个数据是用什么仪器/软件生成的？ | 论文 Methods 章节 |
-| 数值是直接测量值还是计算值？ | 源数据的结构和精度 |
-| 如果是计算值，计算过程是什么？ | 论文 Methods + 已知的标准分析流程 |
-| 如果是图像分析值，使用的是哪个软件的哪个功能？ | 论文 Methods |
-| 该数据的物理/生物学合理范围是什么？ | 仪器规格 + 领域知识 |
-| 该数据的典型变异水平是多少（CV）？ | 已发表的同类实验 |
-
-#### 阶段 2：运行所有检测
-
-对每个数据表运行**所有**以下检测，不预设任何过滤：
-
-**检测 S1：数字字面模式（Digit-Level Patterns）**
-
-| 检查项 | 方法 | 输出 |
-|--------|------|------|
-| 首位有效数字分布 | Benford's Law (MAD) | MAD 值和偏离程度 |
-| 末位小数分布 | Chi² 均匀性检验 | 每个数字的频率 |
-| 小数点后第一位分布 | 逐位频率统计 | 每个数字的频率 |
-| 末两位数字组合富集 | 100-bin 频率统计 | 显著偏离 1% 预期的组合 |
-| 小数位数一致性 | 逐值统计小数位数 | 位数范围、不同位数的比例 |
-| 整数/整十/整百值频次 | 计数 | 值=整数/整十的比例 |
-| 特定值精确重复次数 | Hash table 全局去重 | 出现 ≥3 次的非零值列表 |
-| 跨列/跨条件精确重复 | 跨列 hash table | 同一值在不同列/条件中出现的列表 |
-
-**检测 S2：数据结构模式（Structure-Level Patterns）**
-
-| 检查项 | 方法 | 输出 |
-|--------|------|------|
-| 数据集等同性 | 逐值 Pearson r + KS test | 与其他数据集的相关系数矩阵 |
-| 值范围合理性 | 物理/生物约束检查 | 负值、超范围值 |
-| 缺失数据模式 | 逐列缺失率 + 与列位置的 Pearson r | 系统性缺失的特征 |
-| 零值分布 | 逐列零值计数 | 零值集中在哪些列 |
-| 样本量一致性 | 各列 n 的变异 | n 值差异大的列 |
-| 分布形态 | Skewness, kurtosis, 多峰检测 | 每列的偏度/峰度/峰数 |
-| 均值-中位数偏离 | Mean/Median 比值 | 显著偏离 1.0 的列 |
-
-**检测 S3：跨实验/跨条件模式（Cross-Group Patterns）**
-
-| 检查项 | 方法 | 输出 |
-|--------|------|------|
-| 实验间 CV 一致性 | 按 Experiment 分块计算 CV | 各实验 CV 比值 |
-| 跨条件方向性 | 检查 inhibitor/agonist 的数值方向 | 方向性矛盾 |
-| 技术重复的 CV | 每组 3 个技术重复的 CV | CV 分布 |
-| 独立实验间的数据分布相似度 | KS test 两两比较 | 过于相似的实验对 |
-| 仪器刻度值跨实验一致 | 距离/时间步长的比较 | 步长 CV |
-
-#### 阶段 3：AI 逐项判定
-
-对阶段 2 输出的每个信号，AI 必须执行以下判定逻辑：
+**Core workflow**:
 
 ```
-对于每个检测到的信号:
-
-  Step 1 — 确定数据类型:
-    这个数值来自于: 
-      [T1] 仪器直接读数 (NTA、灰度值)
-      [T2] 仪器读数的数学运算 (BRET ratio、SRF-RE、fold change)
-      [T3] 图像分析软件量化 (ImageJ Total Area/Count/Average Size)
-      [T4] 归一化值 (%，fold vs control)
-      [T5] 人工/软件计数 (管形成、puncta)
-      [T6] 原始连续测量 (ELISA RLU、直接称量)
-
-  Step 2 — 分析生成机制:
-    该数据类型的值是如何产生的？有哪些物理/数学约束？
-    
-    例如 T2 (BRET ratio):
-      - 由 Em530 / Em475 除法产生 → 长小数是必然的
-      - BRET ratio 落在 0.48-0.61 范围 → 数字集中在特定区间
-      - 该范围由传感器的物理性质决定，不是人为选择
-    
-    例如 T3 (ImageJ Total Area):
-      - 由 N_pixels × calibration_factor → 值是离散的（像素整数 × 常量）
-      - 不同的细胞可能有相同的总像素数 → Total Area 重复是可能的
-      - 但 Count, Average Size, %Area 应该不同 → 可以作为区分标志
-
-  Step 3 — 判定:
-    
-    → CONFIRMED (真正的异常):
-       该模式在数据生成机制下无法被合理说明。
-       例如: 两个本应来自不同样品的 NTA 分布在每个 bin 完全相同 (r=1.0)
-       判定理由: 不同样品来源 + 不同分离方法 → 不可能产生相同的粒径分布
-    
-    → EXPLAINED (可被技术解释):
-       该模式可以完全由数据生成机制说明。
-       例如: BRET ratio 第一位小数以 5 为主
-       判定理由: BRET ratio = Em530/Em475, G13-CASE 传感器基线 ≈ 0.54-0.58
-                在这个窄范围内, 第一位小数必然是 5 或 6
-                33/36 为 5 是传感器物理特性的结果
-       写入排除记录: explainer = "BRET ratio physical range", confidence = "high"
-    
-    → INCONCLUSIVE (无法确定):
-       无法通过现有信息判定是否可以由数据生成机制解释。
-       例如: Fig 1b 跨列 Total Area 精确重复值
-       判定理由: 从原理上像素量化可以产生重复值, 但 6 个值各出现 4 次
-                需要检查原始 ImageJ CSV 中 Count/Average Size 等参数是否不同
-       建议操作: request_raw_csv
-
-  Step 4 — 如果是 EXPLAINED, 还需反向验证:
-    检查是否存在与该解释矛盾的证据。
-    
-    例如: 如果解释 Total Area 重复是因为"像素量化 + 不同 Count/Average Size",
-    那么需要验证: 当前源数据中是否包含 Count/Average Size？如果不包含 → 
-    解释虽然技术上合理但无法在当前数据集中验证 → 降级为 INCONCLUSIVE
+Detect all numeric patterns → AI analyzes how the data were generated → classify each signal:
+  ├─ CONFIRMED:    The data-generation mechanism cannot explain this pattern → genuine anomalous finding
+  ├─ EXPLAINED:    The data-generation mechanism fully explains it → record the explanation and exclude it
+  └─ INCONCLUSIVE: Cannot determine → flag for manual review or request raw data
 ```
 
-### 5.3 输出格式
+**Key principle**:
+
+> **Do not presume that any numerical pattern is a "false positive." First understand how the data were generated, then determine whether that pattern is genuinely impossible in this specific context. The same pattern may be a reasonable technical artifact in one context and evidence of fabrication in another.**
+
+### 5.2 Workflow
+
+#### Stage 1: Identify the Data-Generation Context
+
+Before inspecting the source-data files, answer the following questions for each data table:
+
+| Question | Information Source |
+|----------|--------------------|
+| Which instrument/software generated these data? | Paper's Methods section |
+| Are the values direct measurements or calculated values? | Structure and precision of the source data |
+| If calculated, what was the calculation? | Paper's Methods + known standard analysis workflows |
+| If derived from image analysis, which function in which software was used? | Paper's Methods |
+| What is the physically/biologically plausible range? | Instrument specifications + domain knowledge |
+| What is the typical level of variation (CV) for this data type? | Published experiments of the same type |
+
+#### Stage 2: Run All Checks
+
+Run **all** of the following checks on every data table, without applying any a priori filter:
+
+**Check S1: Digit-Level Patterns**
+
+| Item | Method | Output |
+|------|--------|--------|
+| Leading-significant-digit distribution | Benford's Law (MAD) | MAD value and degree of deviation |
+| Terminal decimal-digit distribution | Chi² uniformity test | Frequency of each digit |
+| First digit after the decimal point | Per-position frequency count | Frequency of each digit |
+| Enrichment of terminal two-digit combinations | 100-bin frequency count | Combinations significantly deviating from the expected 1% |
+| Consistency of decimal precision | Count decimal places value by value | Range of decimal places and proportion at each precision |
+| Frequency of integer/round-ten/round-hundred values | Count | Proportion of values that are integers/multiples of ten |
+| Exact repetition count for specific values | Global deduplication with a hash table | List of nonzero values appearing ≥3 times |
+| Exact repetition across columns/conditions | Cross-column hash table | List of the same values appearing in different columns/conditions |
+
+**Check S2: Structure-Level Patterns**
+
+| Item | Method | Output |
+|------|--------|--------|
+| Dataset identity | Value-by-value Pearson r + KS test | Correlation matrix across datasets |
+| Plausibility of value ranges | Physical/biological constraint checks | Negative and out-of-range values |
+| Missing-data patterns | Per-column missingness + Pearson r with column position | Features of systematic missingness |
+| Zero-value distribution | Per-column zero counts | Columns in which zeros are concentrated |
+| Sample-size consistency | Variation in n across columns | Columns with substantially different n values |
+| Distribution shape | Skewness, kurtosis, multimodality detection | Skewness/kurtosis/number of modes per column |
+| Mean–median deviation | Mean/Median ratio | Columns that deviate substantially from 1.0 |
+
+**Check S3: Cross-Experiment/Cross-Condition Patterns**
+
+| Item | Method | Output |
+|------|--------|--------|
+| Consistency of CV across experiments | Calculate CV by Experiment block | CV ratios across experiments |
+| Directionality across conditions | Check numerical direction for inhibitor/agonist conditions | Directional contradictions |
+| CV of technical replicates | CV for each group of 3 technical replicates | CV distribution |
+| Distribution similarity across independent experiments | Pairwise KS tests | Experiment pairs that are overly similar |
+| Instrument-scale consistency across experiments | Compare distance/time step sizes | Step-size CV |
+
+#### Stage 3: AI Classifies Every Signal
+
+For every signal produced in Stage 2, the AI must apply the following decision logic:
+
+```
+For each detected signal:
+
+  Step 1 — Determine the data type:
+    The value comes from:
+      [T1] Direct instrument reading (NTA, grayscale value)
+      [T2] Mathematical operation on instrument readings (BRET ratio, SRF-RE, fold change)
+      [T3] Quantification by image-analysis software (ImageJ Total Area/Count/Average Size)
+      [T4] Normalized value (%, fold vs control)
+      [T5] Manual/software count (tube formation, puncta)
+      [T6] Raw continuous measurement (ELISA RLU, direct weighing)
+
+  Step 2 — Analyze the generation mechanism:
+    How are values of this data type produced? What physical/mathematical constraints apply?
+    
+    Example, T2 (BRET ratio):
+      - Produced by dividing Em530 / Em475 → long decimals are inevitable
+      - BRET ratio falls in the 0.48–0.61 range → values concentrate in a specific interval
+      - This range is determined by the sensor's physical properties, not manual selection
+    
+    Example, T3 (ImageJ Total Area):
+      - Produced by N_pixels × calibration_factor → values are discrete (integer pixels × a constant)
+      - Different cells can have the same total pixel count → repeated Total Area values are possible
+      - But Count, Average Size, and %Area should differ → these can serve as discriminators
+
+  Step 3 — Classify:
+    
+    → CONFIRMED (genuine anomaly):
+       The pattern cannot be reasonably explained by the data-generation mechanism.
+       Example: two NTA distributions claimed to come from different samples are identical in every bin (r=1.0)
+       Rationale: different sample sources + different isolation methods → cannot yield identical particle-size distributions
+    
+    → EXPLAINED (technically explained):
+       The pattern is fully explained by the data-generation mechanism.
+       Example: BRET ratio first decimal digit is predominantly 5
+       Rationale: BRET ratio = Em530/Em475; G13-CASE sensor baseline ≈ 0.54–0.58
+                  Within this narrow range, the first decimal digit must be 5 or 6
+                  33/36 values beginning with 5 result from the sensor's physical properties
+       Write an exclusion record: explainer = "BRET ratio physical range", confidence = "high"
+    
+    → INCONCLUSIVE (cannot determine):
+       Available information cannot establish whether the data-generation mechanism explains the pattern.
+       Example: exact cross-column Total Area repetitions in Fig 1b
+       Rationale: pixel quantization can in principle produce repeated values, but 6 values each appear 4 times
+                  The raw ImageJ CSV must be checked to determine whether Count/Average Size and other parameters differ
+       Recommended action: request_raw_csv
+
+  Step 4 — If EXPLAINED, also perform reverse validation:
+    Check whether any evidence contradicts the explanation.
+    
+    Example: if repeated Total Area values are explained by "pixel quantization + different Count/Average Size,"
+    verify whether Count/Average Size are present in the current source data. If absent →
+    the explanation is technically plausible but cannot be verified in the current dataset → downgrade to INCONCLUSIVE
+```
+
+### 5.3 Output Format
 
 ```markdown
 ## 4. Data Forensics Audit
@@ -524,11 +527,11 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### 4.2 CONFIRMED Anomalies
 
-#### DF-C1 [CONFIRMED]: 两个 NTA 数据集完全相同
+#### DF-C1 [CONFIRMED]: Two NTA Datasets Are Identical
 - **Location**: Ext Data Fig.4i vs Ext Data Fig.10c
-- **Signal**: Pearson r=1.0000, KS p=1.0000, 每个 bin 的值完全匹配
-- **Data type**: T1 (仪器直接读数 - NTA)
-- **Why CONFIRMED**: 
+- **Signal**: Pearson r=1.0000, KS p=1.0000; values in every bin match exactly
+- **Data type**: T1 (direct instrument reading—NTA)
+- **Why CONFIRMED**:
   - Claimed sources: Fig.4i = U87 cell culture retractosomes,
     Fig.10c = U87 xenograft tumor small EVs
   - Different sources + different isolation methods → impossible to produce
@@ -538,121 +541,120 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ### 4.3 EXPLAINED (Excluded from Findings)
 
-以下信号被检测到，但经 AI 分析数据生成机制后被排除。每个信号附有排除理由和置信度。
+The following signals were detected but excluded after the AI analyzed the data-generation mechanisms. Each signal includes an exclusion rationale and confidence level.
 
-#### DF-E1: Fig 5b BRET ratio 首位小数 91.7% 为 "5"
+#### DF-E1: 91.7% of First Decimal Digits in Fig 5b BRET Ratios Are "5"
 - **Signal**: 33/36 BRET values have first decimal digit = 5
-- **Data type**: T2 (仪器读数比值)
-- **AI 分析**: 
-  - BRET = Em530nm/Em475nm, G13-CASE 传感器基线 ≈ 0.54-0.58
-  - 论文引用的传感器 (Schihada 2021, Sci Signal) 报告 G13-CASE 
-    在 HEK293 细胞中的基线 BRET 约为 0.55-0.60
-  - 在此窄范围内, 第一位小数必然以 5 为主 (范围 0.50-0.59)
-  - 4 出现 1 次 (0.484): 对应 Migs 激活后 BRET 降低 (G13 招募)
-  - 6 出现 2 次 (0.605-0.606): 对应 Migs+DHM 拮抗恢复
-  - 所有值在传感器的工作范围内 (0.48-0.61)
-- **Excluded because**: BRET ratio constrained by sensor biophysics; 
+- **Data type**: T2 (ratio of instrument readings)
+- **AI analysis**:
+  - BRET = Em530nm/Em475nm; G13-CASE sensor baseline ≈ 0.54–0.58
+  - The sensor cited by the paper (Schihada 2021, Sci Signal) reports a G13-CASE
+    baseline BRET of approximately 0.55–0.60 in HEK293 cells
+  - Within this narrow range, the first decimal digit must predominantly be 5 (range 0.50–0.59)
+  - 4 appears once (0.484): corresponds to lower BRET after Migs activation (G13 recruitment)
+  - 6 appears twice (0.605–0.606): corresponds to antagonistic recovery with Migs+DHM
+  - All values are within the sensor's operating range (0.48–0.61)
+- **Excluded because**: BRET ratio constrained by sensor biophysics;
   digit concentration is a mathematical necessity, not data manipulation
 - **Confidence**: HIGH
 
-#### DF-E2: Fig 2c/2f 零值集中在特定组
-- **Signal**: GPR64 29/48 (60%) zeros, AT1R 22/53 (42%) zeros, 
+#### DF-E2: Zeros in Fig 2c/2f Concentrate in Specific Groups
+- **Signal**: GPR64 29/48 (60%) zeros, AT1R 22/53 (42%) zeros,
   ΔPLL 7/53 (13%) zeros, CTF 14/57 (25%) zeros
-- **Data type**: T3 (ImageJ Analyze Particles - Total Area)
-- **AI 分析**:
-  - ImageJ Analyze Particles 在未检测到任何颗粒时输出 Total Area = 0
-  - GPR64 和 AT1R 均缺乏 PLL 域 — 论文的核心主张正是 PLL 域是
-    诱导 migrasome 形成的必需结构域
-  - 零值集中在预期不应产生 migrasome 的实验组, 与生物学假设一致
-  - WT (有 PLL 域) 零值 = 0/54
-- **Excluded because**: Zero is the correct software output when no 
-  particles are detected; concentration in expected groups confirms 
+- **Data type**: T3 (ImageJ Analyze Particles—Total Area)
+- **AI analysis**:
+  - ImageJ Analyze Particles outputs Total Area = 0 when no particles are detected
+  - GPR64 and AT1R both lack a PLL domain—the paper's central claim is precisely that the PLL domain is required to induce migrasome formation
+  - Zeros concentrate in experimental groups expected not to produce migrasomes, consistent with the biological hypothesis
+  - WT (with PLL domain) zeros = 0/54
+- **Excluded because**: Zero is the correct software output when no
+  particles are detected; concentration in expected groups confirms
   biological hypothesis rather than indicating data issues
 - **Confidence**: HIGH
 
-#### DF-E3: Fig 1b 跨列 Total Area 精确重复值
-- **Signal**: 6 个值 (12.869, 23.761, 6.319, 2.951, 18.987, 9.810) 
-  各出现 ≥4 次, 跨不同 GPCR 列
-- **Data type**: T3 (ImageJ Analyze Particles - Total Area)
-- **AI 分析**:
-  - Total Area = N_pixels × (μm/pixel)², 像素数是离散整数
-  - 离散像素计数意味着 Total Area 的取值空间是离散的, 非真正连续
-  - 不同细胞恰好有相同的总像素数是可能的 (尤其是颗粒数量不多时)
-  - 作者回应称 Count, Average Size, %Area, Perimeter 在不同重复值间不同
-  - 但当前源数据中只有 Total Area 这一个参数, 无法独立验证
-- **Excluded because**: Pixel quantization can produce identical Total 
-  Area from different cell images — this is a known feature of ImageJ's 
+#### DF-E3: Exact Cross-Column Total Area Repetitions in Fig 1b
+- **Signal**: 6 values (12.869, 23.761, 6.319, 2.951, 18.987, 9.810)
+  each appear ≥4 times across different GPCR columns
+- **Data type**: T3 (ImageJ Analyze Particles—Total Area)
+- **AI analysis**:
+  - Total Area = N_pixels × (μm/pixel)²; pixel count is a discrete integer
+  - Discrete pixel counts mean that the possible Total Area values are discrete rather than truly continuous
+  - Different cells can happen to have the same total pixel count (especially when particle counts are low)
+  - The authors responded that Count, Average Size, %Area, and Perimeter differ among repeated Total Area values
+  - However, the current source data contain only Total Area, so this cannot be independently verified
+- **Excluded because**: Pixel quantization can produce identical Total
+  Area from different cell images—this is a known feature of ImageJ's
   discrete pixel counting, not necessarily data duplication
 - **Confidence**: MEDIUM (needs raw ImageJ CSV with full 5-parameter output to fully exclude)
-- **If verification fails** (Count/Average Size also identical): 
+- **If verification fails** (Count/Average Size also identical):
   upgrade to CONFIRMED
 
-#### DF-E4: Fig 5a 线扫描整数值重复
-- **Signal**: 整数 10 重复 11 次, 11 重复 9 次, 12 重复 5 次
-- **Data type**: T1 (仪器直接读数 - 显微镜灰度值)
-- **AI 分析**:
-  - ImageJ Plot Profile 沿线段输出每个像素的灰度值
-  - 背景区域（细胞外）的像素灰度值均匀 (典型 8-18)
-  - 重复的整数值全部在 8-18 的背景范围内
-  - 相同的灰度值来自图像中不同的物理坐标, 非数据复用
-- **Excluded because**: Uniform background pixels produce identical 
-  grayscale values in ImageJ line scans — this is inherent to the 
+#### DF-E4: Repeated Integer Values in Fig 5a Line Scan
+- **Signal**: Integer 10 appears 11 times, 11 appears 9 times, and 12 appears 5 times
+- **Data type**: T1 (direct instrument reading—microscopy grayscale value)
+- **AI analysis**:
+  - ImageJ Plot Profile outputs the grayscale value of every pixel along a line segment
+  - Pixel grayscale values in background regions (outside cells) are uniform (typically 8–18)
+  - All repeated integer values fall within the background range of 8–18
+  - Identical grayscale values come from different physical coordinates in the image, not data reuse
+- **Excluded because**: Uniform background pixels produce identical
+  grayscale values in ImageJ line scans—this is inherent to the
   measurement method
 - **Confidence**: HIGH
 
-#### DF-E5: Fig 5b-5e 小数位数 11-12 位混杂
-- **Signal**: 198 个值全部 ≥10 位小数, 11 位和 12 位混杂
-- **Data type**: T2 (仪器读数的数学运算)
-- **AI 分析**:
-  - BRET = mean(Em530_i/Em475_i), 每个 cycle 是两个大整数相除
-  - SRF-RE = Firefly/Renilla, 同样是除法
-  - 除法产生无限/长小数, 3 cycles 取均值进一步增加位数
-  - 不同位数是因为各 cycle 的原始分子分母值不同
-- **Excluded because**: Division of instrument readings naturally 
+#### DF-E5: Mixed 11–12 Decimal Places in Fig 5b–5e
+- **Signal**: All 198 values have ≥10 decimal places, with a mix of 11 and 12 decimal places
+- **Data type**: T2 (mathematical operation on instrument readings)
+- **AI analysis**:
+  - BRET = mean(Em530_i/Em475_i); each cycle divides two large integers
+  - SRF-RE = Firefly/Renilla, also a division
+  - Division produces nonterminating/long decimals; averaging 3 cycles further increases precision
+  - Decimal precision varies because each cycle has different raw numerator and denominator values
+- **Excluded because**: Division of instrument readings naturally
   produces long decimals; mixed precision is expected when inputs vary
 - **Confidence**: HIGH
 
-#### DF-E6: Fig 3e PTX 列末两位 "54" 富集
-- **Signal**: "54" 作为末两位出现 6/53 (11.3%, 预期 ~1%)
-- **Data type**: T3 (ImageJ Analyze Particles - Total Area)
-- **AI 分析**:
-  - 与 DF-E3 相同原理: Total Area = 离散像素数 × 校准因子
-  - 特定的像素数会产生以特定数字结尾的面积值
-  - 校准因子 (μm/pixel)² 是常数, 导致某些末尾组合系统性出现
-- **Excluded because**: Pixel-to-micron conversion with a fixed 
-  calibration factor creates digit-level structure in the output; 
+#### DF-E6: Enrichment of Terminal "54" in the Fig 3e PTX Column
+- **Signal**: "54" appears as the terminal two digits in 6/53 values (11.3%, expected ~1%)
+- **Data type**: T3 (ImageJ Analyze Particles—Total Area)
+- **AI analysis**:
+  - Same principle as DF-E3: Total Area = discrete pixel count × calibration factor
+  - Specific pixel counts produce area values ending in specific digits
+  - The calibration factor (μm/pixel)² is constant, causing some terminal combinations to occur systematically
+- **Excluded because**: Pixel-to-micron conversion with a fixed
+  calibration factor creates digit-level structure in the output;
   this is a quantization artifact
 - **Confidence**: MEDIUM
-- **Note**: If the calibration factor can be confirmed from microscope 
+- **Note**: If the calibration factor can be confirmed from microscope
   metadata, confidence would be HIGH
 
 ### 4.4 INCONCLUSIVE (Requires Raw Data Verification)
 
-#### DF-I1: Fig 1b 跨列 Total Area 重复值 — 需验证其他 ImageJ 参数
-- **Issue**: 当前源数据仅包含 Total Area, 无法验证其他参数是否不同
-- **Required**: 原始 ImageJ CSV 输出 (含 Count, Average Size, %Area, Perimeter)
+#### DF-I1: Cross-Column Total Area Repetitions in Fig 1b—Other ImageJ Parameters Must Be Verified
+- **Issue**: Current source data contain only Total Area, so it is impossible to verify whether other parameters differ
+- **Required**: Original ImageJ CSV output (including Count, Average Size, %Area, Perimeter)
 - **Verification logic**:
-  - 如果 Count/Average Size 在重复值之间不同 → EXPLAINED (像素巧合)
-  - 如果所有 5 个参数完全相同 → CONFIRMED (数据复制)
+  - If Count/Average Size differ among repeated values → EXPLAINED (pixel coincidence)
+  - If all 5 parameters are identical → CONFIRMED (data duplication)
 ```
 
-### 5.4 判定总表（供 AI 参考）
+### 5.4 Classification Summary Table (AI Reference)
 
-以下表格总结了不同数据类型下常见信号的判定倾向。**这些是指导而非规则——每个具体案例仍需 AI 独立分析上下文**。
+The following table summarizes the typical classification tendency for common signals under different data types. **These are guidelines, not rules—each case still requires independent, context-specific AI analysis.**
 
-| 信号 | T1 仪器读数 | T2 仪器比值 | T3 ImageJ量化 | T4 归一化 | T5 计数 | T6 连续测量 |
-|------|:----------:|:----------:|:------------:|:--------:|:------:|:---------:|
-| 首位小数集中 | → 需看范围 | → 极窄范围时正常 | → 量化效应 | → 无需查 | → 无需查 | → 需查 |
-| 末两位富集 | → 量化效应 | → 除法效应 | → 校准因子效应 | → 无需查 | → 无需查 | → 需查 |
-| 值精确重复 | → 离散时可能 | → 极窄范围时可能 | → 像素离散可解释 | → 1.0/100%正常 | → 小范围正常 | → 需查 |
-| 零值集中 | → 无信号时正常 | → N/A | → 无颗粒时正常 | → N/A | → 可能正常 | → 需查 |
-| 长小数 | → 仪器精度 | → 除法必然 | → 转换artifact | → 计算artifact | → N/A | → 仪器精度 |
-| 跨实验CV差异大 | → 需查 | → 需查 | → 需查 | → 需查 | → 需查 | → 需查 |
-| 数据集等同(r=1.0) | → **确认** | → N/A | → **确认** | → N/A | → N/A | → **确认** |
+| Signal | T1 Instrument Reading | T2 Instrument Ratio | T3 ImageJ Quantification | T4 Normalized | T5 Count | T6 Continuous Measurement |
+|--------|:---------------------:|:-------------------:|:------------------------:|:-------------:|:--------:|:-------------------------:|
+| Concentrated first decimal digit | → Check the range | → Normal for an extremely narrow range | → Quantization effect | → No need to investigate | → No need to investigate | → Investigate |
+| Enriched terminal two digits | → Quantization effect | → Division effect | → Calibration-factor effect | → No need to investigate | → No need to investigate | → Investigate |
+| Exact repeated values | → Possible when discrete | → Possible for an extremely narrow range | → Explainable by discrete pixels | → 1.0/100% is normal | → Normal within a narrow range | → Investigate |
+| Concentrated zero values | → Normal when there is no signal | → N/A | → Normal when no particles are detected | → N/A | → Possibly normal | → Investigate |
+| Long decimals | → Instrument precision | → Inevitable from division | → Conversion artifact | → Calculation artifact | → N/A | → Instrument precision |
+| Large cross-experiment CV differences | → Investigate | → Investigate | → Investigate | → Investigate | → Investigate | → Investigate |
+| Identical datasets (r=1.0) | → **CONFIRMED** | → N/A | → **CONFIRMED** | → N/A | → N/A | → **CONFIRMED** |
 
-### 5.5 返回协议扩展
+### 5.5 Return-Protocol Extension
 
-在 paper-audit 的返回 JSON 中：
+In the paper-audit return JSON:
 
 ```json
 {
@@ -694,53 +696,53 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 
 ---
 
-## 六、整体风险评级
+## 6. Overall Risk Rating
 
-### 6.1 汇总规则
+### 6.1 Aggregation Rules
 
-四个维度独立评级，然后汇总为 overall_risk。
+Rate the four dimensions independently, then aggregate them into overall_risk.
 
-**各维度评级**：
+**Ratings for each dimension**:
 
-| 级别 | 思路审查 | 干实验审查 | 湿实验审查 | 源数据审查 |
-|------|---------|-----------|-----------|-----------|
-| LOW | Novel/Extension | 无硬错误，0-1 个红色信号 | 无 Critical 发现 | 无 DEFINITIVE/STRONG 发现 |
-| MEDIUM | Replication | 1-3 个 MODERATE 硬错误 + 少量红色信号 | 0 个 Critical + 少量 Advisory | 1-2 个 STRONG，无 DEFINITIVE |
-| HIGH | Near-duplicate | 1+ CRITICAL 硬错误 | 1+ Critical 发现 | 1+ DEFINITIVE，或 ≥3 个 STRONG |
-| N/A | — | 纯湿实验/临床论文（无干实验） | 纯计算论文（无湿实验） | 无源数据文件可供审查 |
+| Level | Conceptual Audit | Dry Lab Audit | Wet Lab Audit | Source-Data Audit |
+|-------|------------------|---------------|---------------|-------------------|
+| LOW | Novel/Extension | No hard errors; 0–1 red flag | No Critical findings | No DEFINITIVE/STRONG findings |
+| MEDIUM | Replication | 1–3 MODERATE hard errors + a small number of red flags | 0 Critical findings + a small number of Advisory findings | 1–2 STRONG findings, no DEFINITIVE |
+| HIGH | Near-duplicate | 1+ CRITICAL hard error | 1+ Critical finding | 1+ DEFINITIVE, or ≥3 STRONG |
+| N/A | — | Pure wet-lab/clinical paper (no dry lab) | Purely computational paper (no wet lab) | No source-data files available for audit |
 
-**汇总规则**：
+**Aggregation rules**:
 
 ```
-取四个维度中最高（最严重）的级别:
+Take the highest (most severe) of the four dimension ratings:
 
   LOW + LOW + LOW + LOW    → LOW
   LOW + MEDIUM + LOW + LOW → MEDIUM
   LOW + HIGH + LOW + LOW   → HIGH
   HIGH + HIGH + HIGH + HIGH → CRITICAL
 
-特殊情况:
+Special cases:
 
-  出现 1 个 CRITICAL 维度 + 其他维度 ≥ MEDIUM → CRITICAL
-  出现 2 个 HIGH 维度                         → CRITICAL
-  源数据审查出现 DEFINITIVE + 其他维度 ≥ MEDIUM → CRITICAL
+  One CRITICAL dimension + any other dimension ≥ MEDIUM → CRITICAL
+  Two HIGH dimensions                                    → CRITICAL
+  DEFINITIVE finding in source-data audit + any other dimension ≥ MEDIUM → CRITICAL
 
-  只有 1 个维度有结果（其他 N/A）→ 该维度级别即为 overall_risk
+  Only one dimension has a result (all others N/A) → that dimension's level is overall_risk
 ```
 
-### 6.2 判定示例
+### 6.2 Classification Examples
 
-| 思路 | 干实验 | 湿实验 | 源数据 | Overall |
-|------|--------|--------|--------|---------|
-| Novel (LOW) | 无硬错误 (LOW) | 无问题 (LOW) | 无发现 (LOW) | **LOW** |
-| Replication (MEDIUM) | 老旧数据库 (MEDIUM) | N/A | N/A | **MEDIUM** |
-| Near-duplicate (HIGH) | 无校正 (CRITICAL) | N/A | N/A | **CRITICAL** |
-| Novel (LOW) | 缺校正 (HIGH) | 条带复用 (HIGH) | N/A | **CRITICAL** |
-| Novel (LOW) | 无硬错误 (LOW) | N/A | DEFINITIVE | **CRITICAL** |
+| Concept | Dry Lab | Wet Lab | Source Data | Overall |
+|---------|---------|---------|-------------|---------|
+| Novel (LOW) | No hard errors (LOW) | No issues (LOW) | No findings (LOW) | **LOW** |
+| Replication (MEDIUM) | Outdated database (MEDIUM) | N/A | N/A | **MEDIUM** |
+| Near-duplicate (HIGH) | No correction (CRITICAL) | N/A | N/A | **CRITICAL** |
+| Novel (LOW) | Missing correction (HIGH) | Band reuse (HIGH) | N/A | **CRITICAL** |
+| Novel (LOW) | No hard errors (LOW) | N/A | DEFINITIVE | **CRITICAL** |
 
 ---
 
-## 七、返回协议
+## 7. Return Protocol
 
 ```json
 {
@@ -786,13 +788,13 @@ AI 逐篇阅读搜索到的相关论文摘要和 Methods，与目标论文进行
 }
 ```
 
-**字段说明**：
+**Field descriptions**:
 
-| 字段 | 说明 |
-|------|------|
+| Field | Description |
+|-------|-------------|
 | `overall_risk` | LOW / MEDIUM / HIGH / CRITICAL |
 | `novelty.level` | Novel / Replication / Extension / Near-duplicate |
 | `dry_lab.overall_soundness` | LOW / MODERATE / HIGH concern |
-| `wet_lab.overall_integrity` | LOW / HIGH concern (有无 Critical 发现) |
-| `analysis_dimensions` | 实际审查了哪些维度 |
-| `na_dimensions` | 不适用哪些维度（如纯计算论文 → wet_lab = N/A） |
+| `wet_lab.overall_integrity` | LOW / HIGH concern (whether any Critical finding exists) |
+| `analysis_dimensions` | Dimensions actually audited |
+| `na_dimensions` | Dimensions not applicable (for example, purely computational paper → wet_lab = N/A) |

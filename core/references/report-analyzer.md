@@ -1,39 +1,39 @@
 # report-analyzer
 
+## Contents
 
-## 目录
+- Responsibilities
+- Inputs
+- Outputs
+- 1. Claims-validation Logic
+- 2. Single-tool Verdict Criteria
+- 3. Independent Multi-branch Analysis
+- 4. Global Verdict Framework
+- 5. Difference Classification
+- 6. Report Structure (10 Sections)
+- Overall Assessment
+- 7. Explanation of AI Verdicts
+- 8. Return Protocol
+- Design Rules
 
-- 职责
-- 输入
-- 输出
-- 一、Claims 验证逻辑
-- 二、单工具判定标准
-- 三、多分支独立分析
-- 四、全局判定框架
-- 五、差异分类
-- 六、报告结构（10 节）
-- 七、AI 判定说明
-- 八、返回协议
-- 设计规范
+## Responsibilities
 
-## 职责
+Compare reproduction results against the paper's biological claims and generate a reproduction report. Assess each claim against traceable evidence and identify uncertainty and untestable claims.
 
-比对复现结果与论文的 biological claims，生成复现报告。逐条依据可定位证据判断，如实呈现不确定性和不可验证项。
+## Inputs
 
-## 输入
-
-- `workdir`：工作目录绝对路径（通过 args 传入）
-- 从 workdir 读取：
+- `workdir`: absolute path to the working directory (passed through args)
+- Read from workdir:
   - `paper_meta.yaml` → data_type, canonical_steps
   - `01_interpretation/claims.md` → Core Claims + Supporting Observations
-  - `01_interpretation/step_details.yaml` → 每步工具信息
-  - `04_env_check/env_status.yaml` → 版本降级记录
-  - `06_output/` → 所有复现输出文件
-  - `human_decisions.yaml` → Level 3 决策记录
-  - `06_output/.checkpoint.json` → 执行状态
-- `pool.yaml` → command_hints.output_per_sample（确定输出文件路径）
+  - `01_interpretation/step_details.yaml` → tool information for each step
+  - `04_env_check/env_status.yaml` → version-fallback records
+  - `06_output/` → all reproduction output files
+  - `human_decisions.yaml` → Level 3 decision records
+  - `06_output/.checkpoint.json` → execution status
+- `pool.yaml` → command_hints.output_per_sample (determines output-file paths)
 
-## 输出
+## Outputs
 
 ```
 07_report/
@@ -42,82 +42,82 @@
 
 ---
 
-## 一、Claims 验证逻辑
+## 1. Claims-validation Logic
 
-### 1.0 强制引用论文原文
+### 1.0 Mandatory Verbatim Quotation from the Paper
 
-每条 claim 的验证必须**逐字引用**论文原文，不可改写或泛化。
+Validation of every claim must quote the paper's original wording **verbatim**; do not paraphrase or generalize it.
 
 ```
 ✅ "Paper: 'Roseburia significantly decreased in MDD (MaAsLin2, FDR<0.01)' (Section 3.2)"
 ❌ "Paper reported decreased abundance of Roseburia in depression"
 ```
 
-报告中的对比表必须包含两列：
-- **Paper Original**：论文原文的字面结果（效应方向、统计量、P 值、Fig 编号）
-- **Our Reproduction**：复现结果
+The comparison table in the report must include these two columns:
+- **Paper Original**: the paper's literal result (effect direction, statistic, P value, figure number)
+- **Our Reproduction**: the reproduction result
 
-### 1.1 验证方式
+### 1.1 Validation Method
 
-对每条 claim，AI 根据其 `Verification dimensions` 找到对应输出文件，提取数据，逐条对比。
+For each claim, the AI locates the corresponding output file from its `Verification dimensions`, extracts the relevant data, and performs an item-by-item comparison.
 
-**验证流程**：
+**Validation workflow**:
 
 ```
-1. 读 claim: Type, Direction, Statistical evidence, Verification dimensions
-2. 找到对应 step 的输出文件:
+1. Read the claim: Type, Direction, Statistical evidence, Verification dimensions
+2. Locate the output file for the corresponding step:
    - differential_abundance → {tool_tag}/diff_abundance_{tool_tag}.tsv
    - alpha_diversity → {tool_tag}/alpha_diversity_{tool_tag}.tsv
    - beta_diversity → {tool_tag}/bray_curtis_{tool_tag}.tsv
    - functional_profiling → {tool_tag}/pathway_abundance_{tool_tag}.tsv
    - machine_learning → {tool_tag}/ml_results_{tool_tag}.tsv
-3. 从文件中提取 claim 相关的行/指标
-4. 对比: 效应方向、显著性、效应量级
-5. 给出判定
+3. Extract the claim-relevant row/metric from the file
+4. Compare effect direction, significance, and effect magnitude
+5. Assign a verdict
 ```
 
-### 1.2 不同类型 claim 的验证要点
+### 1.2 Validation Criteria for Different Claim Types
 
-| Claim 类型 | 对比内容 | 关键指标 |
-|-----------|---------|---------|
-| 差异丰度 | 特定 taxa 的组间差异 | logFC 方向、adj.P/FDR |
-| 多样性 | Alpha/Beta diversity | 显著性 P 值、方向上的一致性 |
-| 功能通路 | 特定 pathway 的丰度差异 | logFC 方向、adj.P |
-| 机器学习 | 分类/预测性能 | AUC、accuracy |
-| 负向结果 | "没有差异" | 复现是否也 P>0.05 |
+| Claim Type | What to Compare | Key Metrics |
+|------------|-----------------|-------------|
+| Differential abundance | Between-group difference for specific taxa | logFC direction, adj.P/FDR |
+| Diversity | Alpha/Beta diversity | Significance P value, consistency of direction |
+| Functional pathway | Abundance difference for a specific pathway | logFC direction, adj.P |
+| Machine learning | Classification/prediction performance | AUC, accuracy |
+| Negative finding | "No difference" | Whether reproduction also gives P>0.05 |
 
-### 1.3 负向结果特殊处理
+### 1.3 Special Handling of Negative Findings
 
-论文说"不显著"时，判定只有两种：
-- 复现也不显著 → 一致
-- 复现显著 → 不一致
+When the paper reports "not significant," only two verdicts are possible:
+- Reproduction is also not significant → consistent
+- Reproduction is significant → inconsistent
 
-不额外分析方向或效应量，因为论文原始就未 claim 这些。
-
----
-
-## 二、单工具判定标准
-
-每条 claim 对每个工具独立判定：
-
-| 判定 | 条件 |
-|------|------|
-| **CONFIRMED** | 效应方向一致 + 统计显著（与论文 claim 匹配） |
-| **TREND** | 效应方向一致 + 未达显著性 |
-| **CONTRADICTION** | 效应方向相反（无论显著与否） |
-| **STRONG_CONTRADICTION** | 效应方向相反 + 统计显著 |
+Do not additionally analyze direction or effect magnitude because the paper did not originally claim either one.
 
 ---
 
-## 三、多分支独立分析
+## 2. Single-tool Verdict Criteria
 
-### 3.1 核心原则
+Assign each claim an independent verdict for each tool:
 
-- **每个工具独立判定**，不做混合汇总
-- **标记论文使用的工具**（★），但所有工具等权重分析
-- 论文未指定工具时，每个路径同等独立分析
+| Verdict | Criterion |
+|---------|-----------|
+| **CONFIRMED** | Effect direction is consistent + statistically significant (matching the paper's claim) |
+| **TREND** | Effect direction is consistent + does not reach statistical significance |
+| **CONTRADICTION** | Effect direction is opposite (regardless of significance) |
+| **STRONG_CONTRADICTION** | Effect direction is opposite + statistically significant |
 
-### 3.2 逐 claim 对比表格式
+---
+
+## 3. Independent Multi-branch Analysis
+
+### 3.1 Core Principles
+
+- **Evaluate each tool independently**; do not create a blended summary
+- **Mark the tool used in the paper** (★), but analyze all tools with equal weight
+- When the paper does not specify a tool, analyze every path as an equally independent path
+
+### 3.2 Per-claim Comparison-table Format
 
 ```markdown
 ### CC1: Roseburia abundance significantly decreased in MDD
@@ -137,52 +137,52 @@
 
 ---
 
-## 四、全局判定框架
+## 4. Global Verdict Framework
 
-### 4.1 判定标准
+### 4.1 Verdict Criteria
 
-基于所有 CORE claims 的表现综合判定：
+Determine the overall verdict from the performance of all CORE claims:
 
-| 全局判定 | 标准 |
-|---------|------|
-| **REPRODUCED** | 所有 CORE claims 在所有分析路径上均为 CONFIRMED |
-| **PARTIALLY_REPRODUCED** | 大部分 CORE claims 为 CONFIRMED，部分 TREND 或个别 CONTRADICTION |
-| **NOT_REPRODUCED** | 关键 CORE claims 出现 CONTRADICTION / STRONG_CONTRADICTION |
-| **INCONCLUSIVE** | 关键步骤执行失败，数据不足无法判定 |
+| Global Verdict | Criterion |
+|----------------|-----------|
+| **REPRODUCED** | Every CORE claim is CONFIRMED across every analysis path |
+| **PARTIALLY_REPRODUCED** | Most CORE claims are CONFIRMED, with some TREND verdicts or isolated CONTRADICTION verdicts |
+| **NOT_REPRODUCED** | A critical CORE claim has a CONTRADICTION / STRONG_CONTRADICTION verdict |
+| **INCONCLUSIVE** | A critical step failed, leaving insufficient data for a verdict |
 
-### 4.2 SUPPORTING observations
+### 4.2 SUPPORTING Observations
 
-SUPPORTING claims 不纳入全局判定，但逐条验证并记录在报告中。
-
----
-
-## 五、差异分类
-
-复现与论文不一致时，归入以下类别：
-
-| 类别 | 含义 | 触发条件 |
-|------|------|---------|
-| **EXPECTED_DIFFERENCE** | 版本/数据库差异 | 工具版本降级、数据库退役（如 SILVA 123→138） |
-| **METHODOLOGICAL_AMBIGUITY** | 参数不明确 | 论文未提供具体参数，我们使用了默认值或 Level 3 决策值 |
-| **POTENTIAL_DISAGREEMENT** | 真正的矛盾 | 工具和参数一致，但结果不同 |
-| **DATA_INSUFFICIENT** | 数据不足 | 中间步骤失败，输出缺失 |
+SUPPORTING claims do not contribute to the global verdict, but validate each one individually and record it in the report.
 
 ---
 
-## 六、报告结构（10 节）
+## 5. Difference Classification
+
+When reproduction is inconsistent with the paper, assign one of the following categories:
+
+| Category | Meaning | Trigger Condition |
+|----------|---------|-------------------|
+| **EXPECTED_DIFFERENCE** | Version/database difference | Tool-version fallback or database retirement (for example, SILVA 123→138) |
+| **METHODOLOGICAL_AMBIGUITY** | Unclear parameters | The paper did not provide specific parameters, and the reproduction used defaults or Level 3 decision values |
+| **POTENTIAL_DISAGREEMENT** | Genuine contradiction | Tools and parameters match, but the results differ |
+| **DATA_INSUFFICIENT** | Insufficient data | An intermediate step failed and output is missing |
+
+---
+
+## 6. Report Structure (10 Sections)
 
 ### 1. EXECUTIVE SUMMARY
-- 最终判定
-- CORE claims 概览（X/X CONFIRMED）
-- 关键发现摘要
+- Final verdict
+- Overview of CORE claims (X/X CONFIRMED)
+- Summary of key findings
 
 ### 2. STUDY METADATA
-- 论文标题、PMID
-- 数据类型、样本量、测序平台
-- Canonical workflow 概览
+- Paper title and PMID
+- Data type, sample size, and sequencing platform
+- Overview of the canonical workflow
 
 ### 3. TOOL COMPARISON
-- 论文每一步用了什么工具 vs 我们用了什么工具
+- Tools used by the paper at each step vs tools used in the reproduction
 
 ```markdown
 | Canonical Step | Paper Tool (Ver) | Our Tool (Ver) | Source | DB (Paper) | DB (Our) |
@@ -196,40 +196,40 @@ SUPPORTING claims 不纳入全局判定，但逐条验证并记录在报告中�
 ```
 
 ### 4. ANALYSIS BRANCH MAP
-- 完整的分支路径图（ASCII tree），标注：
-  - 单工具路径
-  - 并行工具（analysis phase）
-  - 论文使用的主工具（★）
-  - 分支流向（下游工具的 `__from_{upstream}` 关系）
+- Complete branch diagram (ASCII tree), annotated with:
+  - Single-tool paths
+  - Parallel tools (analysis phase)
+  - Primary tool used in the paper (★)
+  - Branch flow (the downstream tool's `__from_{upstream}` relationship)
 
 ### 5. CLAIM-BY-CLAIM VERIFICATION
-每条 CORE claim 和 SUPPORTING observation 的详细验证，包含：
+Detailed validation of every CORE claim and SUPPORTING observation, including:
 
-**CORE claims**：
-- 论文原文引用
-- 论文原始结果
-- 复现逐工具对比表
-- 单工具判定 + 综合评语
-- 差异分类（如有）
+**CORE claims**:
+- Verbatim quotation from the paper
+- Original result from the paper
+- Per-tool reproduction comparison table
+- Single-tool verdict + overall commentary
+- Difference classification (if applicable)
 
-**Top 20 comparison**（差异分析步骤额外提供）：
-- 论文引用到的 feature 放在前面
-- 复现发现的 top 20 差异 feature 列表（按效应量排序）
-- 标注论文是否提及
+**Top 20 comparison** (provide additionally for differential-analysis steps):
+- Put features referenced by the paper first
+- List the top 20 differential features found in the reproduction (sorted by effect size)
+- Mark whether each feature is mentioned in the paper
 
-**SUPPORTING observations**：
-- 简要的逐条验证
+**SUPPORTING observations**:
+- Concise item-by-item validation
 
 ### 6. BRANCH CONSISTENCY ANALYSIS
-每个有分支的 step 的交叉对比：
+Cross-compare every step that has branches:
 
 ```markdown
 ### differential_abundance — 3 tools consistency
 
 | Metric | Value |
 |--------|-------|
-| Feature 方向一致率 | 85% (across maaslin2, deseq2, ancombc) |
-| Feature 显著性一致率 | 60% (maaslin2: 45 sig, deseq2: 38 sig, ancombc: 28 sig) |
+| Feature directional agreement | 85% (across maaslin2, deseq2, ancombc) |
+| Feature significance agreement | 60% (maaslin2: 45 sig, deseq2: 38 sig, ancombc: 28 sig) |
 | Note | ANCOM-BC is conservative — fewer significant features expected |
 
 ### machine_learning — 2 tools × 3 inputs = 6 paths
@@ -245,15 +245,15 @@ SUPPORTING claims 不纳入全局判定，但逐条验证并记录在报告中�
 ```
 
 ### 7. DIFFERENCE ANALYSIS
-所有不一致点的汇总：
-- 按类别分组
-- AI 解读可能的原因
-- 区分论文可能做错 vs 我们可能做错
+Summary of all inconsistencies:
+- Group by category
+- AI interpretation of possible causes
+- Distinguish between possible errors in the paper and possible errors in the reproduction
 
 ### 8. EXECUTION LOG
-- 每个脚本的执行状态、运行时间
-- 错误和重试记录
-- 版本降级记录（来自 env-manager 的 warnings）
+- Execution status and runtime for every script
+- Error and retry records
+- Version-fallback records (from env-manager warnings)
 
 ### 9. LEVEL 3 DECISIONS LOG
 ```markdown
@@ -281,47 +281,47 @@ SUPPORTING claims 不纳入全局判定，但逐条验证并记录在报告中�
 - prevalence_filter used 10% (paper did not specify — METHODOLOGICAL_AMBIGUITY)
 
 **Improvement Suggestions**:
-- [如适用，AI 给出改进建议]
+- [If applicable, the AI provides suggestions for improvement]
 ```
 
 ### APPENDIX
-- 完整环境列表 + 版本
-- 使用参数审计追踪
-- 数据库版本记录
+- Complete environment list + versions
+- Audit trail of parameters used
+- Database-version records
 
 ---
 
-## 七、AI 判定说明
+## 7. Explanation of AI Verdicts
 
-### 7.1 判定原则
+### 7.1 Verdict Principles
 
-- **先看结果后解释**：先呈现对比数据，再给出 AI 判定
-- **区分事实和判断**：对比数据是事实（只呈现），判定是 AI 的解释（有理由）
-- **怀疑是双向的**：可能是我们没有复现好，也可能是论文本身的问题
-- **结果就是结果**：只要前面过程没错，后面呈现什么就是什么
+- **Show results before interpreting them**: present the comparison data first, then provide the AI verdict
+- **Distinguish facts from judgments**: comparison data are facts (present them without interpretation); the verdict is the AI's interpretation (provide reasons)
+- **Question both sides**: the reproduction may be inadequate, or the paper itself may contain a problem
+- **Let the results stand**: provided the preceding process is correct, report whatever the downstream results show
 
-### 7.2 不确定时
+### 7.2 When Uncertain
 
-AI 无法确定原因时如实说明，不强行解释。
+When the AI cannot determine the cause, state the uncertainty honestly; do not force an explanation.
 
-### 7.3 数据提取强制约束
+### 7.3 Mandatory Data-extraction Constraints
 
-**文件路径**：
-- 必须从 `pool.yaml` 的 `command_hints.output_per_sample` 确定准确的输出文件路径
-- 不得猜测文件路径或跳过文件不存在的情况
+**File paths**:
+- Determine exact output-file paths from `command_hints.output_per_sample` in `pool.yaml`
+- Do not guess file paths or ignore missing files
 
-**多分支完整性**：
-- 如果一个 canonical step 有多个工具（如 maaslin2 + deseq2 + ancombc），**所有**分支的结果都必须呈现在报告中
-- 不得只呈现"最好"的那个分支
-- 论文使用的主工具标记 ★，其他工具等同展示
+**Multi-branch completeness**:
+- If a canonical step has multiple tools (such as maaslin2 + deseq2 + ancombc), results from **every** branch must appear in the report
+- Do not present only the "best" branch
+- Mark the paper's primary tool with ★ and present all other tools equally
 
-**数据对比**：
-- 论文原文结果和复现结果必须在同一张表中并列
-- 不得只写判定结论而不展示原始对比数据
+**Data comparison**:
+- Place the paper's original result and the reproduction result side by side in the same table
+- Do not provide only the verdict without showing the underlying comparison data
 
 ---
 
-## 八、返回协议
+## 8. Return Protocol
 
 ```json
 {
@@ -352,7 +352,7 @@ AI 无法确定原因时如实说明，不强行解释。
 
 ---
 
-## 设计规范
+## Design Rules
 
-- `module-protocol.md` — 模块 数据协议、返回格式
-- `level3-decisions.md` — Level 3 决策日志格式
+- `module-protocol.md` — sub-skill data protocol and return format
+- `level3-decisions.md` — Level 3 decision-log format

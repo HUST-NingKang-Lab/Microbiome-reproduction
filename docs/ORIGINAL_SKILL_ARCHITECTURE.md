@@ -39,7 +39,7 @@ microbiome-reproduction/
 `SKILL.md` is the orchestrator. It should not be reduced to a generic README. Its jobs are:
 
 1. initialize or resume a run;
-2. choose `reproduce` or `batch_survey`;
+2. route reproduction, extraction, audit, batch survey or resume;
 3. call subskills in the correct order;
 4. interpret subskill return JSON;
 5. decide when to loop back;
@@ -74,7 +74,7 @@ It must not be treated as the only source of truth. If there is a conflict:
 
 The following original features are essential:
 
-- `workflow-extractor` uses deep reading and does not minimize reasoning effort.
+- `workflow-extractor` indexes paper structure, extracts methods and cross-checks claims against page-level evidence.
 - `data-validator` performs multi-level data and metadata feasibility checks.
 - `env-manager` follows explicit environment and database rules.
 - `template-generator` emits runnable scripts, not just pseudocode.

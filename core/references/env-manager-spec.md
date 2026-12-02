@@ -1,134 +1,133 @@
-# env-manager 子 Skill 规范
+# env-manager Sub-Skill Specification
 
+## Contents
 
-## 目录
+- 1. Core Principles
+- 2. Environment Naming Convention
+- 3. Six Path Scenarios
+- 4. Environment Recipe System
+- 5. Shared R/Python Environments
+- 6. Tool Validation
+- 7. Installation-Failure Handling
+- 8. Database Management
+- 9. env-manager Inputs and Outputs
+- 10. Return Protocol
 
-- 一、核心原则
-- 二、环境命名规范
-- 三、6 种路径场景
-- 四、环境 Recipe 系统
-- 五、R/Python 共享环境
-- 六、工具验证
-- 七、安装失败处理
-- 八、数据库管理
-- 九、env-manager 的输入输出
-- 十、返回协议
+## 1. Core Principles
 
-## 一、核心原则
-
-1. **conda env list 是发现入口** — 不维护独立注册表，但必须用版本命令和最小健康检查验证候选环境
-2. **Recipe 驱动创建** — 每个环境在 pool.yaml 中有唯一的 recipe 命令，不依赖 yml 文件
-3. **环境名不含点号** — 全部用下划线：`env_metaphlan_4_0`
-4. **AI 诊断异常，用户授权变更** — AI 分析安装失败、版本降级和 URL；安装、更新或大型下载前取得用户授权
-5. **数据库分三种类型** — runtime_path / pre_bind / self_install，处理方式各不同
+1. Discover candidates with conda env list and verify versions and minimum health.
+2. **Recipe-driven creation** — Every environment has one unique recipe command in pool.yaml; do not depend on yml files
+3. **Environment names contain no periods** — Use underscores throughout: `env_metaphlan_4_0`
+4. Diagnose failures, substitutions and URLs; obtain user approval before installations, changes and large downloads.
+5. **Databases have three types** — runtime_path / pre_bind / self_install, each handled differently
 
 ---
 
-## 二、环境命名规范
+## 2. Environment Naming Convention
 
-### 2.1 格式
+### 2.1 Format
 
 ```
 env_<tool>_<major>_<minor>
 
-示例：
+Examples:
   env_metaphlan_4_0       # MetaPhlAn 4.0.6
   env_fastp_0_23          # fastp 0.23.4
   env_qiime2_2024_2       # QIIME2 2024.2
   env_r_microbiome_4_3    # R 4.3 + microbiome packages
 ```
 
-### 2.2 版本号与环境名的关系
+### 2.2 Relationship Between Version Numbers and Environment Names
 
-数据处理工具的版本号必须与环境名精确对应：
+The version of a data-processing tool must correspond exactly to the environment name:
 - `env_fastp_0_23` = fastp 0.23.x
 - `env_bowtie2_2_5` = Bowtie2 2.5.x
 
-环境名中的版本号从后往前解析：最后两段用 `_` 分隔的数字为 major.minor，前面的部分（去掉 `env_` 前缀）为工具名。
+Parse the version in the environment name from right to left: the last two numeric segments separated by `_` are major.minor; the preceding part, after removing the `env_` prefix, is the tool name.
 
 ---
 
-## 三、6 种路径场景
+## 3. Six Path Scenarios
 
-### 场景总览
+### Scenario Overview
 
 ```
-论文说需要工具 Tool X.Y
+Paper says Tool X.Y is required
   │
-  ├─ 场景 1: env_tool_X_Y 已存在 → 直接使用 + 验证
+  ├─ Scenario 1: env_tool_X_Y already exists → use directly + validate
   │
-  ├─ 场景 2: 环境不存在，pool.yaml 有 recipe → 执行 recipe 创建
+  ├─ Scenario 2: environment does not exist, pool.yaml has a recipe → execute recipe to create it
   │
-  ├─ 场景 3: 论文指定了 pool 中没有的版本 → AI 搜索 conda，生成 recipe
+  ├─ Scenario 3: paper specifies a version not in the pool → AI searches Conda and generates a recipe
   │
-  ├─ 场景 4: conda 无该版本（太旧/太新）→ 降级 + 警告
+  ├─ Scenario 4: that version is unavailable from Conda (too old/new) → fall back + warn
   │
-  ├─ 场景 5: 论文未指定版本 → 使用 pool 默认版
+  ├─ Scenario 5: paper does not specify a version → use the pool default
   │
-  └─ 场景 6: 工具不在 pool 中 → AI 搜索 conda，建议加入 pool
+  └─ Scenario 6: tool is not in the pool → AI searches Conda and recommends adding it to the pool
 ```
 
-### 3.1 场景 1: 环境已存在
+### 3.1 Scenario 1: Environment Already Exists
 
 ```
-论文: "MetaPhlAn 4.0 was used"
-检查: conda env list | grep "env_metaphlan_4_0"
-结果: 存在
+Paper: "MetaPhlAn 4.0 was used"
+Check: conda env list | grep "env_metaphlan_4_0"
+Result: exists
 
-处理:
-  1. 运行 --version 验证工具可用性
-  2. standalone 工具 → 验证通过则直接使用
-  3. db-dependent 工具 → 额外检查数据库绑定状态
+Handling:
+  1. Run --version to verify tool availability
+  2. Standalone tool → use directly if validation passes
+  3. DB-dependent tool → additionally check database-binding state
 
-返回: {"env_name": "env_metaphlan_4_0", "status": "ready", "action": "none"}
+Return: {"env_name": "env_metaphlan_4_0", "status": "ready", "action": "none"}
 ```
 
-### 3.2 场景 2: 环境不存在，pool.yaml 有 recipe
+### 3.2 Scenario 2: Environment Does Not Exist, pool.yaml Has a Recipe
 
 ```
-论文: "MetaPhlAn 4.0 was used"
-检查: conda env list → 不存在
-检查: pool.yaml environments.env_metaphlan_4_0.recipe → 存在
+Paper: "MetaPhlAn 4.0 was used"
+Check: conda env list → does not exist
+Check: pool.yaml environments.env_metaphlan_4_0.recipe → exists
 
-处理:
-  1. 执行 recipe: conda create -n env_metaphlan_4_0 -c bioconda -c conda-forge metaphlan=4.0.6 bowtie2=2.5.4 -y
-  2. recipe 是死命令，直接执行
-  3. 成功 → 验证工具可用性
-  4. 失败 → 走安装失败处理流程（第七节）
+Handling:
+  1. Execute recipe: conda create -n env_metaphlan_4_0 -c bioconda -c conda-forge metaphlan=4.0.6 bowtie2=2.5.4 -y
+  2. A recipe is an immutable command; execute it as written
+  3. Success → validate tool availability
+  4. Failure → follow the installation-failure handling workflow (Section 7)
 
-返回: {"env_name": "env_metaphlan_4_0", "status": "ready", "action": "created_from_recipe"}
+Return: {"env_name": "env_metaphlan_4_0", "status": "ready", "action": "created_from_recipe"}
 ```
 
-### 3.3 场景 3: 论文指定了 pool 中不存在的版本
+### 3.3 Scenario 3: Paper Specifies a Version Not Present in the Pool
 
 ```
-论文: "MetaPhlAn 3.0 was used"（pool 只有 4.0）
-检查: conda env list → 无 env_metaphlan_3_0
-检查: pool.yaml → 无 env_metaphlan_3_0 recipe
+Paper: "MetaPhlAn 3.0 was used" (the pool contains only 4.0)
+Check: conda env list → no env_metaphlan_3_0
+Check: pool.yaml → no env_metaphlan_3_0 recipe
 
-处理:
-  1. AI 搜索: conda search metaphlan=3.0
-  2. 可用 → AI 生成 recipe，创建 env_metaphlan_3_0
-  3. 不可用 → 走场景 4（降级）
+Handling:
+  1. AI searches: conda search metaphlan=3.0
+  2. Available → AI generates a recipe and creates env_metaphlan_3_0
+  3. Unavailable → proceed to Scenario 4 (fallback)
 
-返回: {"env_name": "env_metaphlan_3_0", "status": "ready", "action": "created_new_version"}
+Return: {"env_name": "env_metaphlan_3_0", "status": "ready", "action": "created_new_version"}
 ```
 
-### 3.4 场景 4: conda 无该版本 → 降级
+### 3.4 Scenario 4: Version Unavailable from Conda → Fallback
 
 ```
-论文: "MetaPhlAn 2.8 was used"
-conda search metaphlan=2.8 → 不可用
+Paper: "MetaPhlAn 2.8 was used"
+conda search metaphlan=2.8 → unavailable
 
-处理:
-  1. 确定降级目标: pool 中 MetaPhlAn 默认版 = 4.0.6 → env_metaphlan_4_0
-  2. AI 判断版本差异的影响:
-     - MetaPhlAn 2→4 数据库标记基因不同
-     - 物种注释可能有差异
-     - 属于 EXPECTED_DIFFERENCE
-  3. 自动降级 + 记录 warning
+Handling:
+  1. Determine fallback target: the MetaPhlAn default in the pool = 4.0.6 → env_metaphlan_4_0
+  2. AI evaluates the impact of the version difference:
+     - MetaPhlAn versions 2 and 4 use different database marker genes
+     - Taxonomic annotations may differ
+     - Classify as EXPECTED_DIFFERENCE
+  3. Fall back automatically + record a warning
 
-返回: {
+Return: {
   "env_name": "env_metaphlan_4_0",
   "status": "ready",
   "action": "fallback_from_unavailable",
@@ -136,36 +135,36 @@ conda search metaphlan=2.8 → 不可用
 }
 ```
 
-### 3.5 场景 5: 论文未指定版本
+### 3.5 Scenario 5: Paper Does Not Specify a Version
 
 ```
-论文: "MetaPhlAn was used" (无版本号)
+Paper: "MetaPhlAn was used" (no version number)
 
-处理:
-  1. 查询 pool.yaml 中 MetaPhlAn 默认版本: 4.0.6
-  2. 目标环境: env_metaphlan_4_0
-  3. 按场景 1/2 处理
+Handling:
+  1. Look up the MetaPhlAn default version in pool.yaml: 4.0.6
+  2. Target environment: env_metaphlan_4_0
+  3. Handle according to Scenario 1/2
 
-返回: {
+Return: {
   "env_name": "env_metaphlan_4_0",
   "status": "ready",
   "action": "pool_default",
-  "note": "论文未指定版本，使用 pool 默认 4.0.6"
+  "note": "The paper did not specify a version; using pool default 4.0.6"
 }
 ```
 
-### 3.6 场景 6: 新工具不在 pool 中
+### 3.6 Scenario 6: New Tool Not in the Pool
 
 ```
-论文: "ToolX was used"（pool.yaml tools 中无此工具）
+Paper: "ToolX was used" (this tool is absent from pool.yaml tools)
 
-处理:
-  1. AI 搜索: conda search toolx
-  2. 可用 → AI 确定环境名、生成 recipe、创建环境
-  3. 提示用户: "New tool ToolX detected. Consider adding to pool.yaml."
-  4. 不可用 → AI 分析是否有替代工具，建议用户
+Handling:
+  1. AI searches: conda search toolx
+  2. Available → AI determines an environment name, generates a recipe, and creates the environment
+  3. Tell the user: "New tool ToolX detected. Consider adding to pool.yaml."
+  4. Unavailable → AI analyzes whether an alternative tool exists and advises the user
 
-返回: {
+Return: {
   "env_name": "env_toolx_X_Y",
   "status": "ready",
   "action": "new_tool_added"
@@ -174,11 +173,11 @@ conda search metaphlan=2.8 → 不可用
 
 ---
 
-## 四、环境 Recipe 系统
+## 4. Environment Recipe System
 
-### 4.1 Recipe 定义位置
+### 4.1 Recipe Location
 
-所有 recipe 在 `pool.yaml` 的 `environments` section 中：
+All recipes are in the `environments` section of `pool.yaml`:
 
 ```yaml
 environments:
@@ -186,115 +185,115 @@ environments:
     recipe: "conda create -n env_fastp_0_23 -c bioconda -c conda-forge fastp=0.23.4 multiqc=1.21 -y"
 ```
 
-### 4.2 Recipe 规则
+### 4.2 Recipe Rules
 
-| 环境类型 | 版本约束 | 说明 |
-|----------|:--------:|------|
-| 数据处理工具 | 精确写死 | `fastp=0.23.4`，不做 `>=` |
-| R 共享环境 | 基础版本限定，包不写死 | `r-base>=4.3`，install.packages 无版本 |
-| Python 共享环境 | 基础版本限定，包不写死 | `python=3.11`，其他包不 pin 版本 |
+| Environment Type | Version Constraint | Description |
+|------------------|:------------------:|-------------|
+| Data-processing tool | Exact pin | `fastp=0.23.4`; do not use `>=` |
+| Shared R environment | Constrain base version, do not pin packages | `r-base>=4.3`; no versions in install.packages |
+| Shared Python environment | Constrain base version, do not pin packages | `python=3.11`; do not pin other package versions |
 
-### 4.3 Recipe 执行
+### 4.3 Recipe Execution
 
-- env-manager 从 pool.yaml 读取 recipe 字符串
-- 直接执行，不做修改
-- 新工具（场景 3/6）的 recipe 由 AI 动态生成
-
----
-
-## 五、R/Python 共享环境
-
-### 5.1 策略
-
-`env_r_microbiome_4_3` 和 `env_ml_python_3_11` 采用"家庭桶"策略：预装尽可能多的常用包，不检查每个包的版本。
-
-### 5.2 包管理规则
-
-- 创建时预装常用包（phyloseq, vegan, DESeq2, Maaslin2 等）
-- 未锁死包版本时记录求解后版本，以便复现和诊断
-- 至少校验关键包版本以及最小加载测试
-
-### 5.3 运行时缺包
-
-execution-engine 执行脚本时如果发现缺少某个 R/Python 包：
-1. AI 检测错误信息
-2. 展示拟执行的补包命令，用户授权后再运行（`install.packages` / `BiocManager::install` / `pip install`）
-3. 安装失败 → AI 分析依赖冲突原因
-4. 多个包无法共存 → 建议创建独立环境，询问用户
-
-### 5.4 包不兼容处理
-
-当不同步骤需要的包版本冲突无法在同一环境解决时：
-1. AI 分析冲突原因并展示
-2. 建议为冲突的包创建独立环境
-3. 询问用户确认后创建新环境
+- env-manager reads the recipe string from pool.yaml
+- Execute it directly without modification
+- Recipes for new tools (Scenarios 3/6) are generated dynamically by the AI
 
 ---
 
-## 六、工具验证
+## 5. Shared R/Python Environments
 
-### 6.1 两类验证方式
+### 5.1 Strategy
 
-| 类型 | 工具示例 | 验证方式 | 前提条件 |
-|------|---------|---------|---------|
-| Standalone | fastp, Bowtie2, MetaPhlAn | `tool --version` | 环境已安装 |
-| DB-dependent | CheckM, GTDB-Tk | 绑定后功能测试 | 数据库已下载+绑定 |
+`env_r_microbiome_4_3` and `env_ml_python_3_11` use a "family bucket" strategy: preinstall as many commonly used packages as practical, without checking the version of every package.
 
-### 6.2 Standalone 验证
+### 5.2 Package-Management Rules
+
+- Preinstall common packages at creation time (phyloseq, vegan, DESeq2, Maaslin2, etc.)
+- Record resolved versions for unpinned packages.
+- Check critical versions and perform minimal load tests.
+
+### 5.3 Package Missing at Runtime
+
+If execution-engine discovers a missing R/Python package while running a script:
+1. AI detects the error message
+2. Show the proposed install.packages, BiocManager::install or pip install command and obtain approval.
+3. Installation fails → AI analyzes the cause of the dependency conflict
+4. Multiple packages cannot coexist → recommend creating an isolated environment and ask the user
+
+### 5.4 Handling Incompatible Packages
+
+When package-version conflicts required by different steps cannot be resolved in one environment:
+1. AI analyzes and presents the reason for the conflict
+2. Recommend creating an isolated environment for the conflicting package
+3. Create the new environment after user confirmation
+
+---
+
+## 6. Tool Validation
+
+### 6.1 Two Validation Methods
+
+| Type | Example Tools | Validation Method | Prerequisite |
+|------|---------------|-------------------|--------------|
+| Standalone | fastp, Bowtie2, MetaPhlAn | `tool --version` | Environment installed |
+| DB-dependent | CheckM, GTDB-Tk | Functional test after binding | Database downloaded + bound |
+
+### 6.2 Standalone Validation
 
 ```bash
 conda run -n env_xxx <tool> --version
 ```
-→ 返回码 0 且输出包含版本号 → 通过
-→ 失败 → AI 分析原因，可能需重建环境
+→ Exit code 0 and output includes a version number → pass
+→ Failure → AI analyzes the cause; the environment may need to be rebuilt
 
-### 6.3 数据库依赖工具验证
+### 6.3 Validation of Database-Dependent Tools
 
-CheckM、GTDB-Tk 等工具在没有数据库时 `--version` 可能报错。
-验证流程：
-1. 创建环境
-2. 下载数据库（如未下载）
-3. 执行绑定命令（pre_bind 类型）
-4. 运行轻量功能测试验证可用性
+Tools such as CheckM and GTDB-Tk may fail on `--version` when no database is available.
+Validation procedure:
+1. Create the environment
+2. Download the database (if it has not been downloaded)
+3. Execute the binding command (for the pre_bind type)
+4. Run a lightweight functional test to verify availability
 
 ---
 
-## 七、安装失败处理
+## 7. Installation-Failure Handling
 
-### 7.1 回退链
+### 7.1 Fallback Chain
 
 ```
-Recipe 执行失败
+Recipe execution fails
   │
-  ├─ 1. conda 重试（原命令再跑一次）
-  │     ↓ 失败
+  ├─ 1. Retry Conda (run the original command once more)
+  │     ↓ Failure
   │
-  ├─ 2. mamba create（同样包，用 mamba 解依赖）
-  │     ↓ 失败
+  ├─ 2. mamba create (same packages; let Mamba resolve dependencies)
+  │     ↓ Failure
   │
-  ├─ 3. AI 介入分析错误日志
-  │     - 分析具体错误原因（依赖冲突/glibc/channel/...）
-  │     - 根据错误类型尝试针对性修复
-  │     - 不限修复步骤数，AI 自行决策
-  │     ↓ AI 修复也失败
+  ├─ 3. AI intervenes and analyzes the error log
+  │     - Analyze the specific cause (dependency conflict/glibc/channel/...)
+  │     - Attempt a targeted fix appropriate to the error type
+  │     - No fixed limit on repair steps; AI decides dynamically
+  │     ↓ AI repair also fails
   │
-  └─ 4. 提示用户手动干预
-       - 展示完整错误日志
-       - 展示 AI 已尝试的所有修复步骤
-       - 建议备选工具或手动解决方向
+  └─ 4. Ask the user for manual intervention
+       - Show the complete error log
+       - Show every repair step attempted by the AI
+       - Suggest an alternative tool or direction for manual resolution
 ```
 
-### 7.2 AI 分析提示方向（非硬性步骤）
+### 7.2 Directions for AI Analysis (Non-Mandatory Steps)
 
-以下是 AI 排查问题时可以参考的方向，但 AI 需要根据实际错误动态决策：
+The following are possible directions for AI troubleshooting, but the AI must decide dynamically based on the actual error:
 
-- 依赖冲突 → 调整包版本约束或放宽限制
-- channel 缺失 → 搜索正确的 conda channel
-- glibc 版本不兼容 → 尝试降级相关包或使用旧版本源
-- Python/R 版本冲突 → 调整基础环境版本
-- 网络问题 → 建议用户检查网络，换镜像源
+- Dependency conflict → adjust package-version constraints or relax restrictions
+- Missing channel → find the correct Conda channel
+- Incompatible glibc version → try downgrading the affected package or using an older source
+- Python/R version conflict → adjust the base environment version
+- Network issue → advise the user to check the network or switch mirrors
 
-### 7.3 最终仍失败
+### 7.3 Final Failure
 
 ```
 "FAILED TO INSTALL: MetaPhlAn 4.0
@@ -316,57 +315,57 @@ AI recommends: [a] (mOTUs provides comparable species-level profiling)
 
 ---
 
-## 八、数据库管理
+## 8. Database Management
 
-### 8.1 三种类型
+### 8.1 Three Types
 
-| Type | 名称 | 说明 | 示例 | env-manager 操作 |
-|------|------|------|------|-----------------|
-| `runtime_path` | 运行时指定路径 | 工具通过参数接收路径 | human_GRCh38, silva | 确保文件存在 + 校验大小 |
-| `pre_bind` | 需预绑定 | 工具需注册数据库路径 | checkm_data, gtdb | 下载 → bind_command → 验证 |
-| `self_install` | 工具自带安装 | 工具内置下载命令 | metaphlan_db, kraken2 | 运行工具安装命令 |
+| Type | Name | Description | Example | env-manager Action |
+|------|------|-------------|---------|--------------------|
+| `runtime_path` | Runtime path | Tool receives the path through an argument | human_GRCh38, silva | Ensure files exist + validate size |
+| `pre_bind` | Pre-binding required | Tool must register the database path | checkm_data, gtdb | Download → bind_command → validate |
+| `self_install` | Tool-managed installation | Tool has a built-in download command | metaphlan_db, kraken2 | Run the tool's installation command |
 
-### 8.2 版本选择
+### 8.2 Version Selection
 
 ```
-论文指定了数据库版本：
-  ├─ 符合默认 → 直接使用
-  ├─ 不同版本 → AI 查找下载
-  └─ 已退役 → AI 判断降级到默认版
+Paper specifies a database version:
+  ├─ Matches the default → use directly
+  ├─ Different version → AI locates the appropriate download
+  └─ Retired → AI determines whether to fall back to the default
 
-论文未指定：
-  → 使用 databases.yaml 默认版本
+Paper does not specify one:
+  → Use the default version in databases.yaml
 ```
 
-### 8.3 下载和校验
+### 8.3 Download and Validation
 
-- **URL 查找**：AI 动态查找下载地址，访问测试连通性
-- **databases.yaml 中的 download 字段仅供参考**，AI 需验证
-- **完整性**：下载后比较文件大小，不对则提示用户
-- **大文件中断**：不支持断点续传，用户手动处理
+- **URL discovery**: AI dynamically finds a download URL and tests its accessibility
+- **The download field in databases.yaml is for reference only**; the AI must validate it
+- **Integrity**: Compare file size after download; tell the user if it does not match
+- **Interrupted large files**: Resume is not supported; the user handles this manually
 
-### 8.4 路径配置
+### 8.4 Path Configuration
 
-- `databases.yaml` 中 `db_root` 支持用户修改
-- 每个数据库可单独覆盖路径
-- pre_bind 类型下载后执行 bind_command（如 `checkm data setRoot`）
+- `db_root` in `databases.yaml` can be changed by the user
+- Each database may override its path individually
+- After downloading a pre_bind database, execute bind_command (such as `checkm data setRoot`)
 
 ---
 
-## 九、env-manager 的输入输出
+## 9. env-manager Inputs and Outputs
 
-### 9.1 输入
+### 9.1 Inputs
 
-从 workdir 读取：
+Read from workdir:
 - `paper_meta.yaml` → data_type, canonical_steps
-- `01_interpretation/step_details.yaml` → 每步工具、版本、数据库需求
+- `01_interpretation/step_details.yaml` → tool, version, and database requirements for each step
 
-### 9.2 输出
+### 9.2 Outputs
 
 ```
 04_env_check/
-├── env_requirements.md    # 人类可读报告
-└── env_status.yaml        # 机器可读状态
+├── env_requirements.md    # Human-readable report
+└── env_status.yaml        # Machine-readable state
 ```
 
 ### 9.3 env_status.yaml Schema
@@ -402,7 +401,7 @@ summary:
 
 ---
 
-## 十、返回协议
+## 10. Return Protocol
 
 ```json
 {
@@ -438,15 +437,15 @@ summary:
 }
 ```
 
-### 状态字段说明
+### State Field Descriptions
 
-| 字段 | 必须 | 说明 |
-|------|:----:|------|
+| Field | Required | Description |
+|-------|:--------:|-------------|
 | `skill` | ✅ | `"env-manager"` |
 | `status` | ✅ | `ok` / `error` / `blocked` |
-| `data_type` | ✅ | 透传 workflow-extractor 的值 |
-| `summary.envs_ready` | ✅ | 立即可用的环境数 |
-| `summary.envs_to_create` | ✅ | 需要创建的环境数 |
-| `summary.total_download_size_gb` | ✅ | 需下载的数据库总大小 |
+| `data_type` | ✅ | Pass through the value from workflow-extractor |
+| `summary.envs_ready` | ✅ | Number of environments available immediately |
+| `summary.envs_to_create` | ✅ | Number of environments that must be created |
+| `summary.total_download_size_gb` | ✅ | Total size of databases to download |
 | `next_action` | ✅ | `proceed` / `human_decision_required` / `retry` |
-| `blocking_issues` | ❌ | status=blocked 时列出需人工解决的问题 |
+| `blocking_issues` | ❌ | Problems requiring human resolution, listed when status=blocked |

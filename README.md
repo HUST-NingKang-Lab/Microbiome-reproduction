@@ -6,7 +6,6 @@ A universal agent workflow for auditing, extracting, and reproducing microbiome 
 
 This repository preserves the original high-control skill architecture: one main orchestrator skill plus nine functional subskills. It also includes documentation, schemas, and adapter notes so the workflow can be ported to Codex, Claude, local agent frameworks, or other AI assistants without losing the original execution logic.
 
-中文简述：这是一个面向微生物组论文复现的通用智能体工作流。它把论文解析、数据可得性检查、环境规划、脚本生成、断点执行、结果报告和批量审查拆成可复用模块，方便不同智能体平台适配。
 
 ## Canonical skill architecture
 
@@ -114,7 +113,7 @@ The complete visual workflow is shown below. Each figure is also available as a 
 
 ## Quick start
 
-For agents that understand the original skill layout, point them to the root:
+For Claude Code, launch a session in this repository and invoke `/microbiome-reproduction`. The project entry in `.claude/skills/microbiome-reproduction/` routes to the canonical root package. For a personal installation, place the complete package in `~/.claude/skills/microbiome-reproduction/`. Other agents that understand the original skill layout can start at:
 
 ```text
 SKILL.md

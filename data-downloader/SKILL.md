@@ -41,7 +41,7 @@ Invoke from the main skill only when all of the following conditions are met:
    - "download automatically" / "download it for me" / "download" / "go ahead and download it", etc.
    - or selects "download data" after the validator report
 3. The user did not provide raw_data_path during initialization
-   (if provided → skip the entire data-validator + data-downloader chain)
+   (if provided → validate the local reads and sample mapping; skip data-downloader)
 
 If data-validator returns PARTIALLY_FEASIBLE:
   → Download only metadata files (KB to MB), not FASTQ files

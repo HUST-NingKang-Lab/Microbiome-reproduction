@@ -1,62 +1,61 @@
-# Level 3 决策点交互规范
+# Level 3 Decision-Point Interaction Specification
 
+## Contents
 
-## 目录
+- 1. Core Principles
+- 2. What Triggers Level 3?
+- 3. Decision-Type Definitions
+- 4. Interaction Format
+- 5. AI Recommendation Knowledge Base
+- 6. Complete human_decisions.yaml Schema
+- 7. TIER_C Handling (More Than 5 Questions)
+- 8. Loopback Modifications
+- 9. Interfaces with Downstream Sub-Skills
 
-- 一、核心原则
-- 二、什么触发 Level 3？
-- 三、决策类型定义
-- 四、交互格式
-- 五、AI 推荐知识库
-- 六、human_decisions.yaml 完整 Schema
-- 七、TIER_C 处理（超过 5 个问题）
-- 八、回环修改
-- 九、与下游模块 的接口
+## 1. Core Principles
 
-## 一、核心原则
-
-1. **每个 Level 3 问题必须有 AI 推荐** — AI 经过思考给出推荐选项和理由，用户可以直接接受或修改
-2. **一次性展示全部问题** — 不逐个提问，用户一次性回答
-3. **≤5 个上限** — 超过 5 个标记 TIER_C，Q6+ 自动使用 AI 建议
-4. **允许回环修改** — 用户任何时候可以修改之前的决定，系统检测是否需要重新生成
-
----
-
-## 二、什么触发 Level 3？
-
-核心标准：**没有公认默认值 + 显著影响生物学结论**
-
-| # | 触发场景 | 决策类型 | 示例 |
-|---|---------|---------|------|
-| 1 | prevalence/abundance filter 阈值未说明 | NUMERIC | "rare taxa removed" 但无阈值 |
-| 2 | 归一化方法未说明 | CHOICE | "data were normalized" 但无方法 |
-| 3 | 显著性阈值未说明 | CHOICE | "significantly different" 但无 p/q 值 |
-| 4 | 批校正方法未说明 | CHOICE | "batch effects were corrected" 但无方法名 |
-| 5 | 协变量未列出 | MULTI_CHOICE | "adjusted for covariates" 但未列出 |
-| 6 | 多个工具被提及但未说明主方法 | TOOL_SELECT | Results 和 Methods 各提到不同工具 |
-| 7 | 组装关键参数缺失 | CHOICE | 不同 k-mer 范围显著影响 MAG 数量 |
-| 8 | 菌株分析参数缺失 | NUMERIC | StrainPhlAn marker 选择 |
-| 9 | 多组学协方差维度未说明 | NUMERIC | MOFA2 的 K 值 (number of factors) |
+1. **Every Level 3 question must include an AI recommendation** — After reasoning about the question, the AI provides a recommended option and rationale; the user may accept or modify it directly
+2. **Present all questions at once** — Do not ask them one by one; the user answers them in one response
+3. **Limit of ≤5** — If there are more than 5 questions, mark the case TIER_C and automatically use AI recommendations for Q6+
+4. **Allow loopback modifications** — The user may change an earlier decision at any time; the system determines whether regeneration is required
 
 ---
 
-## 三、决策类型定义
+## 2. What Triggers Level 3?
 
-| 类型 | 用户输入方式 | 返回值 | 示例 |
-|------|-----------|--------|------|
-| **CHOICE** | 选一个选项 (a/b/c) | 选项对应的 value | 归一化方法 |
-| **NUMERIC** | 输入一个数值 | 数值 | prevalence=0.10 |
-| **BOOLEAN** | 选 yes/no | true/false | 是否过滤 rare taxa |
-| **MULTI_CHOICE** | 选多个 (a,b,d) | 多个选项的 value 列表 | 协变量: age, BMI, sex |
-| **TOOL_SELECT** | 选一个工具 | 工具名 + 对应 env 名 | MetaPhlAn vs mOTUs |
+Core criterion: **No generally accepted default + significant impact on biological conclusions**
+
+| # | Trigger Scenario | Decision Type | Example |
+|---|------------------|---------------|---------|
+| 1 | prevalence/abundance filter threshold not stated | NUMERIC | "rare taxa removed" with no threshold |
+| 2 | Normalization method not stated | CHOICE | "data were normalized" with no method |
+| 3 | Significance threshold not stated | CHOICE | "significantly different" with no p/q value |
+| 4 | Batch-correction method not stated | CHOICE | "batch effects were corrected" with no method name |
+| 5 | Covariates not listed | MULTI_CHOICE | "adjusted for covariates" without listing them |
+| 6 | Multiple tools mentioned without identifying the primary method | TOOL_SELECT | Different tools mentioned in Results and Methods |
+| 7 | Critical assembly parameter missing | CHOICE | Different k-mer ranges materially affect the number of MAGs |
+| 8 | Strain-analysis parameter missing | NUMERIC | StrainPhlAn marker selection |
+| 9 | Multi-omics covariance dimensionality not stated | NUMERIC | MOFA2 K value (number of factors) |
 
 ---
 
-## 四、交互格式
+## 3. Decision-Type Definitions
 
-### 4.1 展示模板
+| Type | User Input | Return Value | Example |
+|------|------------|--------------|---------|
+| **CHOICE** | Select one option (a/b/c) | Corresponding option value | Normalization method |
+| **NUMERIC** | Enter a number | Numeric value | prevalence=0.10 |
+| **BOOLEAN** | Select yes/no | true/false | Whether to filter rare taxa |
+| **MULTI_CHOICE** | Select multiple options (a,b,d) | List of corresponding option values | Covariates: age, BMI, sex |
+| **TOOL_SELECT** | Select one tool | Tool name + corresponding environment name | MetaPhlAn vs mOTUs |
 
-所有问题一次性展示：
+---
+
+## 4. Interaction Format
+
+### 4.1 Presentation Template
+
+Present all questions at once:
 
 ```
 ========================================
@@ -76,9 +75,9 @@ You can:
 
 Q1 [Step N: step_name] — TYPE
 
-[问题描述]
+[Question description]
 
-Paper context: "[原文引用]"
+Paper context: "[Quote from the paper]"
 
 Options:
   [a] Option A
@@ -87,8 +86,8 @@ Options:
   [d] Custom value
 
 → AI recommends: [b] Option B
-  Why: [1-2 句理由，结合本论文的具体背景]
-  Impact if wrong: [简要说明错误选择的生物学影响]
+  Why: [1–2 sentences explaining why, grounded in the specific context of this paper]
+  Impact if wrong: [Brief explanation of the biological impact of an incorrect choice]
 
 ---
 [Q2, Q3, ...]
@@ -97,14 +96,14 @@ Options:
 Your response:
 ```
 
-### 4.2 用户回答解析
+### 4.2 Parsing User Responses
 
 ```python
-# 编排器 中的解析逻辑
+# Parsing logic in the orchestrator
 
 def parse_user_response(response: str, questions: list) -> dict:
     """
-    支持的输入格式:
+    Supported input formats:
       "accept all"
       "Q1=b, Q2=a, Q3=0.15"
       "Q1=b (gut standard), Q2=a, Q3=skip"
@@ -114,14 +113,14 @@ def parse_user_response(response: str, questions: list) -> dict:
     
     response = response.strip().lower()
     
-    # 1. "accept all" 或变体
+    # 1. "accept all" or variants
     if response in ["accept all", "accept", "all", "yes", "y"]:
         return {q.id: q.ai_recommendation.value for q in questions}
     
     # 2. "accept all, but Q1=c, Q3=0.15"
     if response.startswith("accept all"):
         result = {q.id: q.ai_recommendation.value for q in questions}
-        # 解析覆盖部分
+        # Parse overrides
         overrides = parse_per_question(response.replace("accept all", ""))
         result.update(overrides)
         return result
@@ -139,15 +138,15 @@ def parse_per_question(text: str) -> dict:
     return result
 ```
 
-### 4.3 再次提问
+### 4.3 Follow-Up Question
 
-如果用户回答不完整或格式无效：
+If the user's response is incomplete or has an invalid format:
 
 ```
 3 questions asked, 2 answered.
 
 Unanswered:
-  Q2: [问题描述] → AI recommended: [b]
+  Q2: [Question description] → AI recommended: [b]
 
 Options:
   [a] Accept AI recommendation for Q2
@@ -159,11 +158,11 @@ Your response:
 
 ---
 
-## 五、AI 推荐知识库
+## 5. AI Recommendation Knowledge Base
 
-AI 推荐是 Level 3 的核心。每个推荐必须结合论文背景，不能是泛泛的"社区标准"。
+AI recommendations are central to Level 3. Every recommendation must incorporate the paper's context; it cannot be a generic appeal to "community standards."
 
-### 5.1 内置推荐规则
+### 5.1 Built-In Recommendation Rules
 
 ```yaml
 ai_recommendation_knowledge:
@@ -299,24 +298,24 @@ ai_recommendation_knowledge:
                The actual number of relevant factors is determined by variance explained."
 ```
 
-### 5.2 推荐生成流程
+### 5.2 Recommendation-Generation Workflow
 
 ```
-workflow-extractor 在生成每个 Level 3 问题时:
+When workflow-extractor generates each Level 3 question:
 
-1. 识别问题类型 (param_name)
-2. 查询 ai_recommendation_knowledge[param_name]
-3. 根据论文上下文选择最匹配的子规则:
-   - host → 影响 prevalence_filter, normalization 推荐
-   - data_type → 影响 normalization, batch_correction 推荐
-   - study_design → 影响 covariates, tool_selection 推荐
-4. 生成推荐 + 理由 + 错误影响说明
-5. 写入 level3_queue.md
+1. Identify the question type (param_name)
+2. Query ai_recommendation_knowledge[param_name]
+3. Select the best-matching subrule based on the paper's context:
+   - host → affects recommendations for prevalence_filter and normalization
+   - data_type → affects recommendations for normalization and batch_correction
+   - study_design → affects recommendations for covariates and tool_selection
+4. Generate the recommendation + rationale + description of the impact of an incorrect choice
+5. Write to level3_queue.md
 ```
 
 ---
 
-## 六、human_decisions.yaml 完整 Schema
+## 6. Complete human_decisions.yaml Schema
 
 ```yaml
 paper_id: paper_mdd_jia_2024
@@ -369,35 +368,35 @@ decisions:
     status: resolved
     resolved_at: "2026-05-25 15:32:00"
     
-auto_accepted: []                    # Q6+ 如果 >5 个问题
+auto_accepted: []                    # Q6+ if there are >5 questions
 ```
 
 ---
 
-## 七、TIER_C 处理（超过 5 个问题）
+## 7. TIER_C Handling (More Than 5 Questions)
 
 ```
-当 workflow-extractor 发现 >5 个 Level 3 问题时:
+When workflow-extractor finds >5 Level 3 questions:
 
-1. 优先级排序:
-   HIGH:   直接影响核心 biological claims 的参数
-   MEDIUM: 影响分析但有多重合理选择
-   LOW:    技术细节，领域内有明显偏好
+1. Rank by priority:
+   HIGH:   Parameters that directly affect core biological claims
+   MEDIUM: Affect the analysis but have multiple reasonable choices
+   LOW:    Technical details with a clear preference in the field
 
 2. Q1-Q5 (TOP 5):
-   → 正常展示，用户必须回答
+   → Present normally; the user must answer
 
 3. Q6+:
-   → 折叠显示，标注 "AUTO-ACCEPTED"
-   → 使用 AI 推荐值自动填充
-   → 写入 human_decisions.yaml 的 auto_accepted 区域
-   → 用户可以在回答中手动覆盖: "Q6=c, Q8=0.95"
+   → Show in a collapsed section marked "AUTO-ACCEPTED"
+   → Fill automatically using AI-recommended values
+   → Write to the auto_accepted section of human_decisions.yaml
+   → The user may override manually in the response: "Q6=c, Q8=0.95"
 
-4. 展示格式:
+4. Display format:
    "⚠️ This paper has 8 Level 3 decisions (TIER_C).
     Only the top 5 (by biological impact) require your input.
     
-    [展示 Q1-Q5]
+    [Display Q1-Q5]
     
     --- Auto-accepted (override if needed) ---
     Q6 [LOW]  LEfSe LDA cutoff        → AI: 2.0
@@ -409,82 +408,82 @@ auto_accepted: []                    # Q6+ 如果 >5 个问题
 
 ---
 
-## 八、回环修改
+## 8. Loopback Modifications
 
-### 8.1 修改已回答的问题
+### 8.1 Changing an Answered Question
 
 ```
-用户: "change Q1 to option c, value 0.20"
+User: "change Q1 to option c, value 0.20"
 
-编排器:
-  1. 读取 human_decisions.yaml
-  2. 定位 Q1
-  3. 更新 user_decision
-  4. 更新 timestamp_modified
-  5. 检查: template-generator 是否已经生成脚本？
-     - 是 → 提示 "Scripts already generated with Q1=0.10.
+Main skill:
+  1. Read human_decisions.yaml
+  2. Locate Q1
+  3. Update user_decision
+  4. Update timestamp_modified
+  5. Check: has template-generator already generated scripts?
+     - Yes → prompt: "Scripts already generated with Q1=0.10.
             Regenerate from template-generator? [Y/n]"
-     - 否 → 静默更新，继续流程
-  6. 如果用户确认重新生成:
-     → 回环: template-generator → execution-engine
+     - No → update silently and continue the workflow
+  6. If the user confirms regeneration:
+     → Loop back: template-generator → execution-engine
 ```
 
-### 8.2 新增问题
+### 8.2 Adding a Question
 
 ```
-用户: "add decision: change normalization to VST"
+User: "add decision: change normalization to VST"
 
-编排器:
-  1. 检查 normalization 是否已经在 decisions 中
-  2. 如果不在 → 追加新决策到 human_decisions.yaml
-  3. 标记为 USER_INITIATED (非 workflow-extractor 生成)
-  4. 提示可能需要重新生成脚本
+Main skill:
+  1. Check whether normalization is already in decisions
+  2. If absent → append the new decision to human_decisions.yaml
+  3. Mark as USER_INITIATED (not generated by workflow-extractor)
+  4. Explain that scripts may need to be regenerated
 ```
 
-### 8.3 恢复未完成的决策
+### 8.3 Resuming Incomplete Decisions
 
 ```
-用户重新连接时:
+When the user reconnects:
 
-编排器:
-  1. 读取 human_decisions.yaml
-  2. 过滤 status != "resolved" 的问题
-  3. 如果有未解决的问题:
+Main skill:
+  1. Read human_decisions.yaml
+  2. Filter questions where status != "resolved"
+  3. If unresolved questions exist:
      "You have N unresolved decisions from the previous session.
-      [展示未解决的问题]
+      [Display unresolved questions]
       Would you like to answer them now? [Y/n]"
-  4. 用户回答 → 更新 human_decisions.yaml
-  5. 继续流程
+  4. User answers → update human_decisions.yaml
+  5. Continue the workflow
 ```
 
 ---
 
-## 九、与下游模块 的接口
+## 9. Interfaces with Downstream Sub-Skills
 
-### template-generator 读取方式
+### How template-generator Reads Decisions
 
 ```
-template-generator 启动时:
+When template-generator starts:
 
-1. 读取 step_details.yaml → 获取每个 step 的参数定义
-2. 读取 human_decisions.yaml → 获取 Level 3 决策值
-3. 对每个 step 的每个参数:
+1. Read step_details.yaml → obtain parameter definitions for every step
+2. Read human_decisions.yaml → obtain Level 3 decision values
+3. For every parameter of every step:
    
-   参数来源判定:
+   Determine parameter source:
      if param.paper_value is not None:
-         → 使用 paper_value (Level 1)
+         → Use paper_value (Level 1)
      elif param.name in human_decisions:
-         → 使用 human_decisions[param.name].resolved_value (Level 3)
+         → Use human_decisions[param.name].resolved_value (Level 3)
      elif param.has_default:
-         → 使用 template default (Level 2)
+         → Use template default (Level 2)
      else:
-         → ERROR: 参数无法确定
+         → ERROR: parameter cannot be determined
 ```
 
-### report-analyzer 读取方式
+### How report-analyzer Reads Decisions
 
 ```
-report-analyzer 在报告第 4 节:
+In Section 4 of the report, report-analyzer writes:
 
 4. LEVEL 3 DECISIONS LOG
 
